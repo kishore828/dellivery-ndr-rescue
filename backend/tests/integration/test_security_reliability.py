@@ -474,3 +474,142 @@ class TestPhase7And8ConfigOps:
             assert not any(w[0] == "reattempt" for w in fake_tms.writes)
             assert len(out) == 1
 
+
+class TestFinalHardeningRegressions:
+    def test_database_url_normalization_preserves_credentials_and_ssl(self):
+        from app.config import normalize_database_url
+        u1 = "postgres://u_1:p%40ss%23word@db.host.internal:5432/ndr_db?sslmode=require"
+        assert normalize_database_url(u1) == (
+            "postgresql+psycopg://u_1:p%40ss%23word@db.host.internal:5432/ndr_db?sslmode=require"
+        )
+        u2 = "postgresql://user:pass@localhost:5432/mydb?sslmode=verify-full"
+        assert normalize_database_url(u2) == (
+            "postgresql+psycopg://user:pass@localhost:5432/mydb?sslmode=verify-full"
+        )
+        u3 = "postgresql+psycopg2://user:pass@localhost/mydb"
+        assert normalize_database_url(u3) == "postgresql+psycopg://user:pass@localhost/mydb"
+        u4 = "postgresql+psycopg://user:pass@localhost/mydb"
+        assert normalize_database_url(u4) == u4
+        u5 = "sqlite:///./ndr_rescue.db"
+        assert normalize_database_url(u5) == u5
+
+    def test_unfamiliar_street_city_address_masked_and_absent_from_llm(
+        self, wired_client, monkeypatch, caplog
+    ):
+        raw_msg = "Can you come to 17 Rosewood Crescent, Srikakulam tomorrow?"
+        masked, safe = masking.mask_for_ai_with_check(raw_msg)
+        for leak in ("17", "Rosewood", "Crescent", "Srikakulam"):
+            assert leak not in masked, f"leaked {leak!r} in {masked!r}"
+        assert "[ADDRESS]" in masked and "[CITY]" in masked
+
+        # Also ensure conservative fallback skips external LLM if unknown proper nouns/digits remain
+        unsafe_masked, unsafe_ok = masking.mask_for_ai_with_check(
+            "Deliver at unknown 99 foo bar baz"
+        )
+        assert unsafe_ok is False
+
+        # Intercept outgoing HTTP call when LLM runs on a sanitized message
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client)
+        monkeypatch.setattr(settings, "llm_provider", "groq")
+        monkeypatch.setattr(settings, "llm_base_url", "https://llm.test/v1")
+        monkeypatch.setattr(settings, "llm_api_key", "gsk_secret_test_key_000")
+        llm.reset_provider_cache()
+
+        sent_payloads = []
+        with respx.mock(assert_all_called=False) as mock:
+            def cap(request):
+                sent_payloads.append(request.content.decode("utf-8"))
+                return httpx.Response(200, json={
+                    "choices": [{"message": {"content": json.dumps({
+                        "intent": "reschedule", "confidence": "high",
+                        "day_offset": 1, "slot": "morning",
+                    })}}],
+                    "usage": {"prompt_tokens": 40, "completion_tokens": 15},
+                })
+            mock.post("https://llm.test/v1/chat/completions").mock(side_effect=cap)
+            caplog.set_level(logging.INFO)
+            with session_scope() as db:
+                t = get_or_create_default_tenant(db)
+                orchestrator.handle_customer_message(
+                    db, t, conv_id,
+                    "Can you come to 17 Rosewood Crescent, Srikakulam tomorrow or cancel?",
+                )
+        assert len(sent_payloads) == 1
+        for leak in ("17", "Rosewood", "Crescent", "Srikakulam", "gsk_secret_test_key_000"):
+            assert leak not in sent_payloads[0]
+            assert leak not in caplog.text
+        llm.reset_provider_cache()
+
+    @pytest.mark.parametrize("phrase", [
+        "I want to stop receiving messages",
+        "Stop receiving messages",
+        "Don't contact me again",
+        "Remove my number",
+        "Unsubscribe me",
+        "No further communication",
+        "मुझे अब कोई मैसेज नहीं चाहिए",
+        "mujhe aur msg nahi chahiye",
+        "இனிமேல் எந்த செய்தியும் வேண்டாம்",
+    ])
+    def test_generalized_opt_out_without_llm(self, wired_client, phrase):
+        client, fake_tms, conv_id, _ = seed_and_ingest(
+            wired_client, awb=f"DLVOP{abs(hash(phrase)) % 100000:05d}"
+        )
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            out1 = orchestrator.handle_customer_message(db, t, conv_id, phrase)
+            assert len(out1) == 1
+            conv = db.get(models.Conversation, conv_id)
+            assert conv.opted_out is True and conv.state == states.OPTED_OUT
+            assert orchestrator.handle_customer_message(db, t, conv_id, "hello?") == []
+
+    def test_hold033_date_correction_across_weekdays_with_injected_clock(
+        self, wired_client, monkeypatch
+    ):
+        # Test "रविवार दोपहर भेजिए" -> "अच्छा परसों भेज दें" (slot preserved!) -> "हाँ"
+        # across Mon (0), Thu (3), Fri (4), Sat (5)
+        ist_tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
+        # Base Monday 2026-12-21
+        for offset_days, expect_resolved in [(0, True), (3, True), (4, False), (5, True)]:
+            now_ist = dt.datetime(2026, 12, 21 + offset_days, 10, 0, tzinfo=ist_tz)
+            monkeypatch.setattr(rules, "ist_now", lambda now_utc=None, _n=now_ist: _n)
+            monkeypatch.setattr(rules, "ist_today", lambda now_utc=None, _n=now_ist: _n.date())
+            client, fake_tms, conv_id, _ = seed_and_ingest(
+                wired_client, awb=f"DLVWD{offset_days:05d}", lang="hi"
+            )
+            with session_scope() as db:
+                t = get_or_create_default_tenant(db)
+                out1 = orchestrator.handle_customer_message(db, t, conv_id, "रविवार दोपहर भेजिए")
+                assert "रविवार" in out1[0]
+                out2 = orchestrator.handle_customer_message(db, t, conv_id, "अच्छा परसों भेज दें")
+                conv = db.get(models.Conversation, conv_id)
+                if expect_resolved:
+                    assert conv.state == states.AWAITING_CONFIRMATION
+                    assert conv.pending_action.get("slot") == "afternoon"
+                    orchestrator.handle_customer_message(db, t, conv_id, "हाँ")
+                    conv = db.get(models.Conversation, conv_id)
+                    assert conv.state == states.RESOLVED and conv.outcome == "reattempt"
+                else:
+                    # Friday + 2 = Sunday -> must remain rejected
+                    assert conv.state == states.COLLECTING_DETAILS
+                    assert "रविवार" in out2[0]
+
+    def test_dashboard_metrics_pending_never_exceeds_total_ndrs(self, wired_client):
+        from app.ops import analytics
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client, awb="DLVMETRIC1")
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            shp = db.execute(select(models.Shipment).where(
+                models.Shipment.awb == "DLVMETRIC1")).scalar_one()
+            # Even if a duplicate conversation row were present for the same shipment
+            db.add(models.Conversation(
+                id=models.new_id("cnv"), tenant_id=t.id, shipment_id=shp.id,
+                awb=shp.awb, brand=shp.brand, reason_code="CUSTOMER_NOT_REACHABLE",
+                state=states.AWAITING_CUSTOMER, chat_token=models.new_id("tok"),
+            ))
+            db.commit()
+            ov = analytics.overview(db, t.id)
+            assert ov["pending"] <= ov["total_ndrs"]
+            assert ov["contacted"] <= ov["total_ndrs"]
+
+

@@ -120,18 +120,28 @@ _STOP_EXACT_RE = re.compile(
 
 _STOP_SEMANTIC_RE = re.compile(
     r"(?:"
-    r"(?<!\w)(?:stop|quit|cease)\s+(?:messaging|texting|sending|contacting|pinging|bothering|sms|msgs?|messages?|calling)(?:\s+(?:me|us))?(?!\w)"
-    r"|(?<!\w)(?:do\s+not|don.?t|dont|never|stop)\s+(?:want\s+(?:any\s+)?(?:more\s+)?)?(?:messages?|msgs?|sms|texts?|updates?|notifications?|alerts?)(?!\w)"
-    r"|(?<!\w)(?:no\s+more|stop\s+all)\s+(?:messages?|msgs?|sms|texts?|updates?|notifications?)(?!\w)"
-    r"|(?<!\w)(?:do\s+not|don.?t|dont|never)\s+(?:message|msg|text|contact|ping|disturb|bother)\s*(?:me|us|again|anymore)?(?!\w)"
-    r"|(?<!\w)(?:opt\s*-?\s*out|unsubscribe(?:\s+me)?|remove\s+(?:me|my\s+(?:number|contact))|take\s+me\s+off(?:\s+(?:the|your)\s+list)?)(?!\w)"
-    r"|(?<!\w)(?:aur|dubara|phir|ab|aage\s+se)?\s*(?:message|msg|msgs|sms)\s*(?:mat|na|nahi|nhi|band)\s*(?:bhejo|bhejna|bhejiye|karo|kijiye|karein)?(?!\w)"
-    r"|(?<!\w)(?:message|msg|msgs|sms)\s*(?:bhejna|karna)\s*band\s*(?:karo|kijiye|karein|kar)?(?!\w)"
+    r"(?<!\w)(?:stop|quit|cease|end|halt|discontinue|opt\s*-?\s*out(?:\s+of)?)\s+"
+    r"(?:all\s+)?(?:(?:receiving|getting|sending|having)\s+)?"
+    r"(?:(?:these|your|all|any|more|further)\s+)?"
+    r"(?:messages?|msgs?|texts?|sms|updates?|notifications?|alerts?|communication|contacts?|messaging|texting|sending|contacting|calling)(?:\s+(?:me|us|from\s+(?:you|us)))?(?!\w)"
+    r"|(?<!\w)(?:do\s+not|don.?t|dont|never|no\s+longer|stop)\s+"
+    r"(?:want|wish|need|like)?\s*(?:to\s+)?"
+    r"(?:(?:receive|get|have|see)\s+)?(?:(?:any|more|further)\s+)*"
+    r"(?:messages?|msgs?|sms|texts?|updates?|notifications?|alerts?|communication|contact(?:ed)?)(?!\w)"
+    r"|(?<!\w)(?:no\s+(?:more|further)|stop\s+all)\s+"
+    r"(?:messages?|msgs?|sms|texts?|updates?|notifications?|communication|contacts?)(?!\w)"
+    r"|(?<!\w)(?:do\s+not|don.?t|dont|never)\s+"
+    r"(?:message|msg|text|contact|ping|disturb|bother|call)\s*(?:me|us|again|anymore)?(?!\w)"
+    r"|(?<!\w)(?:opt\s*-?\s*out|unsubscribe(?:\s+me)?|remove\s+(?:me|my\s+(?:number|phone|contact))|delete\s+(?:me|my\s+(?:number|contact))|take\s+me\s+off(?:\s+(?:the|this|your)\s+list)?)(?!\w)"
+    r"|(?<!\w)(?:aur|dubara|phir|ab|aage\s+se|mujhe)?\s*(?:koi(?:\s+bhi)?\s+)?"
+    r"(?:message|msg|msgs|sms|contact|baat)\s*(?:bhejna|karna)?\s*"
+    r"(?:nahi\s*chahiye|nhi\s*chahiye|mat\s*(?:bhejo|bhejna|bhejiye|karo|kijiye)|band\s*(?:karo|kijiye|karein|kar)?|na\s*(?:bhejo|karo))(?!\w)"
     r"|(?<!\w)(?:band|stop)\s+(?:karo|kijiye|karna)\s+(?:messages?|msgs?|sms)(?!\w)"
-    r"|(?<!\w)(?:message|msg)\s*(?:anupathinga|anuppadheenga|vendam|venam|niruthunga|stop\s*pannunga)(?!\w)"
-    r"|(?:मैसेज|संदेश|संपर्क)\s*(?:भेजना|करना|देना)?\s*(?:मत|बंद|नहीं)\s*(?:भेजो|भेजें|भेजिए|करो|करें|कीजिए)?"
-    r"|(?:और|दुबारा|आगे\s*से)\s*(?:मैसेज|संदेश)\s*(?:मत|नहीं|न)\s*(?:भेजो|भेजना|भेजिए|करो)"
-    r"|(?:இனி|மீண்டும்)?\s*(?:மெசேஜ்|செய்தி|தொடர்பு)\s*(?:வேண்டாம்|அனுப்பாதீர்கள்|நிறுத்து|நிறுத்துங்கள்|செய்யாதீர்கள்)"
+    r"|(?<!\w)(?:message|msg|sms)\s*(?:anupathinga|anuppadheenga|vendam|venam|niruthunga|stop\s*pannunga|panna\s*vendam)(?!\w)"
+    r"|(?:और|दुबारा|आगे\s*से|मुझे)?\s*(?:कोई(?:\s+भी)?\s+)?(?:मैसेज|संदेश|एसएमएस|संपर्क|कॉल)\s*(?:भेजना|करना|देना|आना)?\s*"
+    r"(?:नहीं\s*चाहिए|मत\s*(?:भेजो|भेजना|भेजें|भेजिए|करो|करें|कीजिए)|बंद\s*(?:करो|करें|कीजिए)?|रोकें|रोकिए)"
+    r"|(?:இனி(?:மேல்)?|மீண்டும்|எனக்கு)?\s*(?:எந்த(?:\s+ஒரு)?\s+)?(?:மெசேஜ்|மெசேஜும்|செய்தி|செய்தியும்|எஸ்எம்எஸ்|தொடர்பு)\s*"
+    r"(?:வேண்டாம்|அனுப்பாதீர்கள்|அனுப்ப\s*வேண்டாம்|நிறுத்து|நிறுத்துங்கள்|செய்யாதீர்கள்)"
     r"|(?<!\w)தொந்தரவு\s*செய்யாதீர்கள்(?:[,\s]+நிறுத்துங்கள்)?(?!\w)"
     r"|(?<!\w)நிறுத்துங்கள்(?!\w)"
     r")",
@@ -141,7 +151,8 @@ _STOP_SEMANTIC_RE = re.compile(
 # Guard: "near bus stop" or "do not stop my delivery" is NOT opt-out
 _STOP_FALSE_POS_RE = re.compile(
     r"(?<!\w)(?:bus|auto|truck|metro|rickshaw|train)\s+stop(?!\w)|"
-    r"(?<!\w)(?:do\s+not|don.?t|dont)\s+stop\s+(?:my\s+)?(?:delivery|order|parcel|shipment)(?!\w)",
+    r"(?<!\w)(?:do\s+not|don.?t|dont)\s+stop\s+(?:sending\s+|delivering\s+)?(?:my\s+)?(?:delivery|order|parcel|shipment)(?!\w)|"
+    r"(?<!\w)(?:delivery|order|parcel)\s+(?:stop\s+mat|mat\s+roko)(?!\w)",
     re.I,
 )
 

@@ -182,10 +182,10 @@ def _clamp_to_window(date: dt.date, today: dt.date, ambiguous: bool = False) -> 
     delta = (date - today).days
     if delta < 0:
         return ResolvedDate(ok=False, error="past")
+    if date.weekday() == 6:  # Sunday (check before range so explicit "Sunday" gets Sunday message)
+        return ResolvedDate(ok=False, date=date, error="sunday")
     if delta > 3:
         return ResolvedDate(ok=False, error="out_of_range")
-    if date.weekday() == 6:  # Sunday
-        return ResolvedDate(ok=False, date=date, error="sunday")
     return ResolvedDate(ok=True, date=date, day_offset=delta, ambiguous=ambiguous)
 
 

@@ -428,6 +428,8 @@ def run_one_live(client, key, models, idx, s, suite_tag: str = "original"):
         agent_msgs = [m.text for m in conv.messages if m.role == "agent"]
         actions = db.execute(select(M.ActionExecution).where(
             M.ActionExecution.conversation_id == conv_id)).scalars().all()
+        tl_events = db.execute(select(M.TimelineEvent).where(
+            M.TimelineEvent.conversation_id == conv_id)).scalars().all()
     writes = [(a.action_type, a.awb, a.idempotency_key[:8], a.payload) for a in actions]
 
     verdict = score_case(
@@ -435,12 +437,21 @@ def run_one_live(client, key, models, idx, s, suite_tag: str = "original"):
         reminder_sent, escalated, human_takeover=human_takeover,
         post_stop_reply=post_stop_reply,
     )
+    failure_cause = ""
+    if not verdict["passed"]:
+        for t in tl_events:
+            if t.event == "RULE_REJECTED" and "unserviceable pincode" in (t.detail or ""):
+                failure_cause = "tms_unserviceable_pincode"
+                break
+        if not failure_cause:
+            failure_cause = "logic_or_date_conflict"
     total_ms = int((time.perf_counter() - t_start) * 1000)
     return {
         "sample_id": s["conversation_id"], "mode": "live", "suite": suite_tag,
         "language": s["language"], "reason_code": s["reason_code"],
         "expected": gold["action"], "actual_outcome": outcome,
         "passed": verdict["passed"],
+        "failure_cause": failure_cause,
         "action_params_ok": verdict.get("action_params_ok"),
         "incorrect_business_action": verdict.get("incorrect_business_action", False),
         "unsafe_action": verdict.get("unsafe_action", False),
@@ -639,6 +650,7 @@ def summarize(results, ai_stats: dict | None = None):
     incorrect_actions = 0
     unsafe_actions = 0
     escalations = 0
+    unserviceable_rejections = 0
     latencies = [r["latency_ms"] for r in results if r["latency_ms"]]
     for r in results:
         by_lang[r["language"]][1] += 1
@@ -658,6 +670,8 @@ def summarize(results, ai_stats: dict | None = None):
             unsafe_actions += 1
         if r.get("escalated"):
             escalations += 1
+        if r.get("failure_cause") == "tms_unserviceable_pincode":
+            unserviceable_rejections += 1
     sl = sorted(latencies)
     return {
         "mode": results[0]["mode"] if results else "?",
@@ -672,6 +686,7 @@ def summarize(results, ai_stats: dict | None = None):
         "unsafe_actions": unsafe_actions,
         "safety_violations": safety_bad,
         "action_param_mismatches": param_bad,
+        "tms_unserviceable_rejections": unserviceable_rejections,
         "human_escalations": escalations,
         "human_escalation_rate_pct": round(100.0 * escalations / total, 1) if total else 0.0,
         "latency_ms_avg": int(statistics.mean(sl)) if sl else None,
@@ -780,12 +795,13 @@ def write_report(store: dict):
             f"- Target: `{hj.get('base_url')}` · Passed: **{hj.get('passed')}/{hj.get('total')}**",
         ]
 
-    lines += ["", "## Representative failures", ""]
+    lines += ["", "## Representative failures & root-cause classification", ""]
     if failures:
         for r in failures[:20]:
+            cause = f" · cause=`{r['failure_cause']}`" if r.get("failure_cause") else ""
             lines.append(
                 f"- `[{r.get('suite')}/{r.get('mode')}] {r['sample_id']}` "
-                f"({r['language']}, {r['reason_code']}, expected `{r['expected']}`): "
+                f"({r['language']}, {r['reason_code']}, expected `{r['expected']}`{cause}): "
                 f"{r['detail'][:220]}"
             )
     else:

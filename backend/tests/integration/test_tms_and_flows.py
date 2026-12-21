@@ -229,27 +229,26 @@ class TestConversationFlows:
         assert shp["status"] == "REATTEMPT_SCHEDULED"
         assert shp["next_attempt"]["slot"] == "evening"
 
-    def test_sunday_request_rejected(self, wired_client):
+    def test_sunday_request_rejected(self, wired_client, monkeypatch):
+        import datetime as _dt
         client, fake_tms, conv_id, _ = seed_and_ingest(wired_client)
         from app.db import session_scope
         from app.services import get_or_create_default_tenant
         from app.conversation.orchestrator import handle_customer_message
         from app.conversation import rules
-        # choose a "today" such that some offset lands on Sunday: 2026-12-25 Fri -> parso=Sun
-        fake_today = rules.ist_today()
-        # run the flow: ask for the day that is Sunday (find it)
-        sunday = fake_today
-        while sunday.weekday() != 6:
-            sunday += dt_days(sunday, 1)
-        offset = (sunday - fake_today).days
-        word = {0: "aaj", 1: "kal", 2: "parso", 3: "3 din baad"}.get(offset)
-        if word is None:
-            pytest.skip("Sunday not within window this week")
+        # Fixed Friday 2026-12-25 10:00 IST -> parso (+2) lands on Sunday 2026-12-27
+        fixed_ist = _dt.datetime(2026, 12, 25, 10, 0,
+                                 tzinfo=_dt.timezone(_dt.timedelta(hours=5, minutes=30)))
+        monkeypatch.setattr(rules, "ist_now", lambda now_utc=None: fixed_ist)
+        monkeypatch.setattr(rules, "ist_today", lambda now_utc=None: fixed_ist.date())
         with session_scope() as db:
             t = get_or_create_default_tenant(db)
-            out = handle_customer_message(db, t, conv_id, f"{word} morning")
-        conv = db.get(models.Conversation, conv_id)
-        assert conv.state != "AWAITING_CONFIRMATION"
+            out = handle_customer_message(db, t, conv_id, "parso morning")
+        conv = db.get(models.Conversation, conv_id) if False else None
+        from app import models as _M
+        with session_scope() as db:
+            conv = db.get(_M.Conversation, conv_id)
+            assert conv.state != "AWAITING_CONFIRMATION"
         assert any("sunday" in o.lower() for o in out)
 
     def test_invalid_then_corrected_pincode(self, wired_client):

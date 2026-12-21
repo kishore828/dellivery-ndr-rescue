@@ -860,8 +860,11 @@ def _handle_reschedule(db: Session, tenant: models.Tenant, conv: models.Conversa
     # If the customer explicitly provided a date that was rejected (Sunday/past/out_of_range),
     # report the rule error immediately instead of reusing stale collected date.
     if nlu_res.date_error and nlu_res.day_offset is None:
-        conv.collected = {k: v for k, v in collected.items()
-                          if k not in ("day_offset", "date")}
+        new_collected = {k: v for k, v in collected.items()
+                         if k not in ("day_offset", "date")}
+        if nlu_res.slot:
+            new_collected["slot"] = nlu_res.slot
+        conv.collected = new_collected
         key = "bad_date_sunday" if nlu_res.date_error == "sunday" else "bad_date_range"
         reply = replies.get(key, lang)
         _add_msg(db, conv, "agent", reply)

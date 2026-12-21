@@ -6,8 +6,10 @@ Rules (from client brief / legal):
   to external LLMs in clear text.
 - AI prompts use typed local placeholders ([NAME], [PHONE], [EMAIL], [FLAT],
   [ADDRESS], [LANDMARK], [CITY], [PINCODE], [PAYMENT], [ID]).
-- If reliable masking cannot be guaranteed for a message, external LLM calls
-  are skipped in favour of local deterministic handling or human escalation.
+- Context-aware detection covers unfamiliar street names, numbered addresses,
+  cities, landmarks, transliterated Indian addresses, and regional scripts.
+- Conservative fallback: if reliable sanitization cannot be verified, external
+  LLM calls are skipped in favour of local deterministic handling.
 - Secrets (API keys, app secrets, admin passwords) are never logged.
 """
 from __future__ import annotations
@@ -49,7 +51,7 @@ _LABELED_PIN_RE = re.compile(
     r"(?i)(?<!\w)(pin\s*code|pincode|pin|पिनकोड|पिन|பின்கோடு|பின்)\s*[:：#-]?\s*[0-9]{5,6}(?!\w)"
 )
 
-# Name introductions across supported languages (avoiding common status words)
+# Words that must NOT be mistaken for customer names / cities / streets
 _NON_NAME_WORDS = {
     "travelling", "traveling", "available", "busy", "out", "outside", "home",
     "here", "there", "sick", "sorry", "ready", "not", "calling", "asking",
@@ -57,6 +59,20 @@ _NON_NAME_WORDS = {
     "working", "driving", "sleeping", "unable", "fine", "ok", "okay", "good",
     "from", "at", "in", "on", "with", "for", "the", "a", "an", "very",
 }
+
+_SAFE_PROPER_WORDS = {
+    "please", "hello", "hi", "hey", "namaste", "thanks", "thank", "yes", "no",
+    "ok", "okay", "confirm", "confirmed", "today", "tomorrow", "yesterday",
+    "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+    "morning", "afternoon", "evening", "night", "tonight", "english", "hindi",
+    "hinglish", "tamil", "dellivery", "wakefit", "boat", "lenskart", "lite",
+    "mamaearth", "plum", "sugar", "cosmetics", "snitch", "souled", "store",
+    "bewakoof", "bombay", "shaving", "upi", "gpay", "google", "pay", "phonepe",
+    "paytm", "cod", "prepaid", "online", "cash", "order", "deliver", "delivery",
+    "stop", "cancel", "return", "address", "pincode", "awb", "otp", "india",
+    "can", "you", "come", "send", "my", "the", "wait", "actually", "sorry",
+}
+
 _NAME_INTRO_EN = re.compile(
     r"(?i)\b(my\s+name\s+is|i\s+am|i'm|this\s+is|customer\s+name\s*[:\-]|name\s*[:\-])\s+"
     r"([A-Za-z]{2,20}(?:\s+[A-Za-z]{2,20}){0,2})"
@@ -73,44 +89,80 @@ _NAME_INTRO_TA = re.compile(
     r"(என்\s+பெயர்|பெயர்)\s+([\u0B80-\u0BFF]{2,20}(?:\s+[\u0B80-\u0BFF]{2,20}){0,2})"
 )
 
-# House/flat/plot/building/street/landmark patterns
+# House/flat/plot/building/street/landmark patterns (broad coverage)
 _FLAT_RE = re.compile(
     r"(?i)(?<!\w)(?:flat|house|h\.?\s*no\.?|plot|door|d\.?\s*no\.?|apt|"
     r"apartment|room|floor|wing|block|sector|sec|phase|lane|gali|street|st|"
-    r"cross|main|makan|ghar|மனை|வீடு|பிளாட்|मकान|फ्लैट|प्लॉट|गली|सेक्टर)"
+    r"cross|main|makan|ghar|kothi|chawl|manzil|bhavan|niwas|sadan|"
+    r"மனை|வீடு|பிளாட்|मकान|फ्लैट|प्लॉट|गली|सेक्टर)"
     r"\s*(?:no\.?|number|nambar|नंबर|எண்|#|:|-)?\s*"
     r"[A-Za-z0-9\u0900-\u097F\u0B80-\u0BFF/-]{1,14}(?!\w)"
 )
 _ALNUM_UNIT_RE = re.compile(r"(?<!\w)[A-Z]-?\d{1,4}[A-Z]?(?=[,\s])")
-_BUILDING_STREET_RE = re.compile(
-    r"(?i)(?<!\w)[A-Za-z0-9\u0900-\u097F\u0B80-\u0BFF][A-Za-z0-9.\u0900-\u097F\u0B80-\u0BFF'-]*"
-    r"(?:\s+[A-Za-z0-9\u0900-\u097F\u0B80-\u0BFF'-]+){0,3}\s+"
-    r"(?:Residency|Residences|Apartments?|Appartments?|Heights|Towers?|Enclave|"
-    r"Colony|Nagar|Vihar|Puram|Extension|Extn|Layout|Society|Complex|Road|Rd|"
-    r"Street|St|Marg|Avenue|Ave|Cross|Main|Lines|Park|Garden|Bazar|Bazaar|"
-    r"कॉलोनी|नगर|अपार्टमेंट|विहार|ரோடு|தெரு|நகர்|காலனி)(?!\w)"
+
+_STREET_SUFFIXES = (
+    r"Residency|Residences|Apartments?|Appartments?|Heights|Towers?|Enclave|"
+    r"Colony|Nagar|Vihar|Puram|Pura|Pur|Palli|Gram|Ganj|Chowk|Mohalla|Basti|"
+    r"Extension|Extn|Layout|Society|Complex|Road|Rd|Street|St|Marg|Avenue|Ave|"
+    r"Crescent|Cres|Drive|Dr|Place|Pl|Court|Ct|Way|Terrace|Square|Sq|Boulevard|"
+    r"Blvd|Circle|Cir|Grove|Parkway|Bypass|Path|Alley|Walk|Row|Mews|Close|"
+    r"Rise|Ridge|Villa|Villas|Estate|Plaza|Arcade|Chambers|Mansion|Niwas|"
+    r"Bhavan|Sadan|Kunj|Manzil|Cross|Main|Lines|Park|Garden|Bazar|Bazaar|"
+    r"कॉलोनी|नगर|अपार्टमेंट|विहार|मोहल्ला|रोड|मार्ग|गली|"
+    r"ரோடு|தெரு|சாலை|நகர்|காலனி|பேட்டை|அபார்ட்மெண்ட்"
 )
+
+_BUILDING_STREET_RE = re.compile(
+    rf"(?i)(?<!\w)(?:\d{{1,5}}[A-Za-z]?(?:[/-]\d{{1,4}})?\s+)?"
+    rf"[A-Za-z0-9\u0900-\u097F\u0B80-\u0BFF][A-Za-z0-9.\u0900-\u097F\u0B80-\u0BFF'-]*"
+    rf"(?:\s+[A-Za-z0-9\u0900-\u097F\u0B80-\u0BFF'-]+){{0,4}}\s+"
+    rf"(?:{_STREET_SUFFIXES})(?!\w)"
+)
+
+# Numbered multi-word proper-noun street/location (e.g. "17 Rosewood Crescent", "42 Elm Walk")
+_NUMBERED_STREET_RE = re.compile(
+    r"(?<!\w)\d{1,5}[A-Za-z]?(?:[/-]\d{1,4}[A-Za-z]?)?\s+"
+    r"(?:[A-Z][A-Za-z'.-]{2,20})(?:\s+[A-Z][A-Za-z'.-]{2,20}){1,3}(?!\w)"
+)
+
+# Location preposition + proper noun / address segment ("come to Srikakulam", "at Jubilee Hills")
+_DELIVER_TO_LOC_RE = re.compile(
+    r"(?i)\b(come\s+to|deliver\s+(?:at|to)|send\s+to|bring\s+(?:it\s+)?to|"
+    r"drop\s+(?:it\s+)?at|shift\s+to|visit\s+at)\s+"
+    r"((?:\d{1,5}[A-Za-z]?\s+)?[A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+){0,3})"
+)
+
 _LANDMARK_AFTER_RE = re.compile(
-    r"(?i)(?<!\w)(near|landmark\s*:?|opposite|opp\.?|behind|next\s*to)\s+([^,।\n]+)"
+    r"(?i)(?<!\w)(near|landmark\s*:?|opposite|opp\.?|behind|next\s*to|beside)\s+([^,।\n]+)"
 )
 _LANDMARK_BEFORE_RE = re.compile(
     r"([A-Za-z0-9\u0900-\u097F\u0B80-\u0BFF][^,।\n]{1,40}?)\s*"
-    r"(ke\s*paas|ke\s*pichhe|के\s*पास|के\s*पीछे|அருகில்|அருகே)",
+    r"(ke\s*paas|ke\s*pichhe|ke\s*samne|के\s*पास|के\s*पीछे|के\s*सामने|அருகில்|அருகே)",
     re.I,
 )
 _CITY_BEFORE_PIN_RE = re.compile(
     r"(?:,\s*|\s+)([A-Za-z\u0900-\u097F\u0B80-\u0BFF]{3,25})"
     r"(?=\s*[,/-]?\s*\[PINCODE\])"
 )
+# Comma + city/locality following an address placeholder: "[ADDRESS], Srikakulam tomorrow"
+_CITY_AFTER_ADDR_RE = re.compile(
+    r"(\[(?:FLAT|ADDRESS|LANDMARK|CITY)\]\s*,\s*)([A-Za-z\u0900-\u097F\u0B80-\u0BFF]{3,25})"
+)
 _NON_CITY_WORDS = {
     "pincode", "pin", "code", "is", "hai", "haan", "the", "at", "to", "new",
     "corrected", "changed", "updated", "my", "address", "pata", "पिनकोड",
-    "पिन", "பின்கோடு", "பின்",
+    "पिन", "பின்கோடு", "பின்", "tomorrow", "today", "morning", "afternoon",
+    "evening", "please", "plz", "deliver", "send", "come", "near", "opposite",
+    "behind", "kal", "parso", "aaj", "subah", "shaam", "dopahar",
 }
 _ADDRESS_CONTEXT_RE = re.compile(
     r"(?i)(?<!\w)(?:address|pata|patta|house|flat|plot|gali|lane|sector|"
     r"colony|apartment|nagar|building|floor|street|road|landmark|pincode|"
-    r"पता|मकान|फ्लैट|முகவரி|வீடு|பிளாட்|பின்கோடு)(?!\w)"
+    r"crescent|avenue|boulevard|mohalla|chowk|basti|"
+    r"पता|मकान|फ्लैट|मोहल्ला|गली|कॉलोनी|नगर|முகவரி|வீடு|பிளாட்|தெரு|நகர்|பின்கோடு)(?!\w)"
+)
+_SUSPICIOUS_PROPER_SEQ_RE = re.compile(
+    r"\b([A-Z][a-z]{2,20})\s+([A-Z][a-z]{2,20})\b"
 )
 
 
@@ -168,7 +220,6 @@ def _mask_name_intros(text: str) -> str:
         words = candidate.split()
         if words and words[0].lower() in _NON_NAME_WORDS:
             return m.group(0)
-        # Keep trailing non-name prepositions if accidentally captured
         kept: list[str] = []
         tail: list[str] = []
         for idx, w in enumerate(words):
@@ -197,7 +248,8 @@ def mask_text_for_ai(
     """Mask PII in free text with typed local placeholders before external LLM calls.
 
     Protects: customer names, phone numbers, emails, payment info, customer IDs,
-    house/flat numbers, full addresses, personal landmarks, cities, and pincodes.
+    house/flat numbers, street names, unfamiliar addresses, personal landmarks,
+    cities, and pincodes.
     """
     out = text or ""
     if not out:
@@ -222,51 +274,104 @@ def mask_text_for_ai(
     # 4. Customer name introductions
     out = _mask_name_intros(out)
 
-    # 5. Landmarks before generic address chunks so "near City Mall" becomes "near [LANDMARK]"
+    # 5. Landmarks before generic address chunks
     out = _LANDMARK_AFTER_RE.sub(r"\1 [LANDMARK]", out)
     out = _LANDMARK_BEFORE_RE.sub(
         lambda m: "[LANDMARK] " + m.group(2) if "[LANDMARK]" not in m.group(1) else m.group(0),
         out,
     )
 
-    # 6. Flat / house / plot numbers & building / street names
+    # 6. Numbered proper-noun streets, flat/house/plot, and building/street suffixes
+    out = _NUMBERED_STREET_RE.sub("[ADDRESS]", out)
     out = _FLAT_RE.sub("[FLAT]", out)
     out = _ALNUM_UNIT_RE.sub("[FLAT]", out)
     out = _BUILDING_STREET_RE.sub("[ADDRESS]", out)
 
-    # 7. Pincodes & preceding city name
+    # 7. Location preposition + proper noun ("come to Srikakulam", "deliver to 17 Rosewood...")
+    def _loc_sub(m: re.Match) -> str:
+        verb, target = m.group(1), m.group(2)
+        words = target.split()
+        # Strip trailing safe day/greeting words if captured
+        tail = []
+        while words and words[-1].lower() in _SAFE_PROPER_WORDS:
+            tail.insert(0, words.pop())
+        if not words:
+            return m.group(0)
+        tag = "[ADDRESS]" if re.search(r"\d", " ".join(words)) else "[CITY]"
+        suffix = (" " + " ".join(tail)) if tail else ""
+        return f"{verb} {tag}{suffix}"
+
+    out = _DELIVER_TO_LOC_RE.sub(_loc_sub, out)
+
+    # 8. Pincodes & city names before pincode or after address placeholders
     out = _LABELED_PIN_RE.sub(r"\1 [PINCODE]", out)
     out = _PINCODE_RE.sub("[PINCODE]", out)
     out = _CITY_BEFORE_PIN_RE.sub(
         lambda m: (" [CITY]" if m.group(1).lower() not in _NON_CITY_WORDS else m.group(0)),
         out,
     )
+    out = _CITY_AFTER_ADDR_RE.sub(
+        lambda m: (
+            m.group(1) + "[CITY]"
+            if m.group(2).lower() not in _NON_CITY_WORDS and "[" not in m.group(2)
+            else m.group(0)
+        ),
+        out,
+    )
 
-    # 8. If text has explicit address placeholders, mask remaining unmasked comma
-    #    segments containing house digits (e.g. "108, Civil Lines")
-    if any(tok in out for tok in ("[FLAT]", "[ADDRESS]", "[LANDMARK]", "[PINCODE]")):
+    # 9. Remaining numeric house fragments preceding a comma when address tags exist
+    if any(tok in out for tok in ("[FLAT]", "[ADDRESS]", "[LANDMARK]", "[PINCODE]", "[CITY]")):
         out = re.sub(r"(?<!\w)\d{1,4}[A-Za-z]?(?=\s*,)", "[FLAT]", out)
 
     return out
 
 
-def is_safe_for_external_ai(masked_text: str, raw_text: str = "",
-                            known_customer: str = "") -> bool:
-    """Verify that masking left no obvious sensitive data unmasked."""
+def is_safe_for_external_ai(
+    masked_text: str,
+    raw_text: str = "",
+    known_customer: str = "",
+) -> bool:
+    """Conservative privacy check: return False unless we are confident no PII remains."""
     t = masked_text or ""
-    if re.search(r"\b\d{6,}\b", t):
+    # Remove placeholder tags so we only inspect unmasked residues
+    residue = re.sub(r"\[(?:NAME|PHONE|EMAIL|FLAT|ADDRESS|LANDMARK|CITY|PINCODE|PAYMENT|ID)\]", " ", t)
+
+    if re.search(r"\b\d{6,}\b", residue):
         return False
-    if _EMAIL_RE.search(t) or _UPI_RE.search(t):
+    if _EMAIL_RE.search(residue) or _UPI_RE.search(residue):
         return False
     if known_customer:
         for tok in re.split(r"\s+", known_customer.strip()):
             if len(tok) >= 3 and tok.lower() not in _NON_NAME_WORDS:
-                if re.search(rf"(?<!\w){re.escape(tok)}(?!\w)", t, re.I):
+                if re.search(rf"(?<!\w){re.escape(tok)}(?!\w)", residue, re.I):
                     return False
-    # If the raw text looked like an address with digits but masking caught nothing
-    if raw_text and _ADDRESS_CONTEXT_RE.search(raw_text) and re.search(r"\d", t):
-        if not any(tag in t for tag in ("[FLAT]", "[ADDRESS]", "[PINCODE]", "[LANDMARK]")):
+
+    # Any remaining numbered phrase like "17 Rosewood" or "42 Baker"
+    if re.search(r"\b\d{1,5}[A-Za-z]?\s+[A-Za-z\u0900-\u097F\u0B80-\u0BFF]{3,}", residue):
+        # Allow safe non-address quantities/times ("3 days", "20 percent", "10 am", "5 pm")
+        for m in re.finditer(r"\b\d{1,5}[A-Za-z]?\s+([A-Za-z\u0900-\u097F\u0B80-\u0BFF]{2,})", residue):
+            nxt = m.group(1).lower()
+            if nxt not in {"am", "pm", "day", "days", "din", "rupees", "rs", "inr", "percent", "time"}:
+                return False
+
+    # Any remaining location preposition + proper noun
+    for m in re.finditer(
+        r"\b(?:to|at|in|near|behind|opposite|from)\s+([A-Z][A-Za-z'.-]{2,})",
+        residue,
+    ):
+        if m.group(1).lower() not in _SAFE_PROPER_WORDS:
             return False
+
+    # Any remaining multi-word capitalized sequence not in safe words
+    for m in _SUSPICIOUS_PROPER_SEQ_RE.finditer(residue):
+        w1, w2 = m.group(1).lower(), m.group(2).lower()
+        if w1 not in _SAFE_PROPER_WORDS and w2 not in _SAFE_PROPER_WORDS:
+            return False
+
+    # Address keywords alongside unmasked digits or proper nouns in raw text
+    if raw_text and _ADDRESS_CONTEXT_RE.search(raw_text) and re.search(r"\d", residue):
+        return False
+
     return True
 
 
@@ -323,6 +428,8 @@ def mask_text_for_log(text: str, known_customer: str = "") -> str:
     out = _LONG_DIGITS.sub("<number>", out)
     out = _PINCODE_RE.sub("<pincode>", out)
     out = _FLAT_RE.sub("<flat>", out)
+    out = _NUMBERED_STREET_RE.sub("<address>", out)
+    out = _BUILDING_STREET_RE.sub("<address>", out)
     out = _LANDMARK_AFTER_RE.sub(r"\1 <landmark>", out)
     return out
 
