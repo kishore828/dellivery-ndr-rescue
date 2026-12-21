@@ -194,17 +194,13 @@ latency and cost figures from the actual run.
    send a manual message; press **Return to agent**.
 4. Say `STOP` in the chat — the customer is opted out at the TMS and never messaged again.
 
-## Live deployment
+## Live deployment & evaluator access
 
-- App (chat + console + API): see `DEPLOYMENT.md` / final submission notes.
-- Health: `GET /healthz`.
+- **Public URL:** `https://dellivery-ndr-rescue-1fk7.onrender.com` (`/healthz`, `/chat`, `/ops`)
+- **Operations Console (`/ops`):** Open `/ops` and sign in with `ADMIN_USER` (`admin`) and the environment `ADMIN_PASSWORD` shared out-of-band in submission notes (never stored in Git, logs, screenshots, or archives).
+- **Deployment & Postgres migration runbook:** See `DEPLOYMENT.md` and `scripts/pg_backup_migrate.py`.
 
 ## Known limitations
 
-- The TMS sandbox is read-mostly at demo time: "re-attempt success above 70%" and final
-  delivery confirmation cannot be observed in the sandbox; the dashboard therefore reports
-  *scheduled* outcomes (clearly labelled) and the eval report distinguishes simulated vs
-  live results.
-- Default deployment uses SQLite because the sandbox host has an ephemeral data directory;
-  the schema and migrations are Postgres-ready and `docker-compose.yml` ships Postgres.
-- GitHub publishing requires credentials outside this sandbox (see `docs/handoff.md`).
+- **TMS sandbox read-only final delivery:** Final delivery confirmation beyond scheduled re-attempts/actions cannot be observed in the sandbox; the dashboard labels scheduled outcomes explicitly (`Rescued ≠ Delivered`) and rejects pincodes outside the sandbox's serviceable whitelist.
+- **Render Free tier expiration & spin-down:** Render Free Web Services sleep after 15 min idle (~30–60s cold start), and Render Free PostgreSQL expires 30 days after creation (~20 Jan 2027 UTC) unless upgraded (`Starter` $7/mo + managed DB) or migrated to Neon Free PostgreSQL via `scripts/pg_backup_migrate.py`.

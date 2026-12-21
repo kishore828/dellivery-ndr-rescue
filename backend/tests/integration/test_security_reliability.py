@@ -612,4 +612,102 @@ class TestFinalHardeningRegressions:
             assert ov["pending"] <= ov["total_ndrs"]
             assert ov["contacted"] <= ov["total_ndrs"]
 
+    def test_favicon_returns_200(self, wired_client):
+        client, _, _ = wired_client
+        r = client.get("/favicon.ico")
+        assert r.status_code == 200
+        assert r.headers["content-type"].startswith("image/")
+        assert len(r.content) > 0
+
+    def test_reminders_pending_actions_and_optouts_survive_restart(self, tmp_path):
+        from sqlalchemy import create_engine as _ce
+        from sqlalchemy.orm import sessionmaker as _sm
+        from app import db as db_mod
+        from app.tms.actions import idempotency_key_for, reconcile_pending_actions
+
+        db_path = tmp_path / "restart_persist.db"
+        db_url = f"sqlite:///{db_path}"
+
+        # Boot 1: write a due reminder, an uncertain pending action, and an OptOut conversation
+        eng1 = _ce(db_url)
+        db_mod.Base.metadata.create_all(eng1)
+        S1 = _sm(bind=eng1, autoflush=False, expire_on_commit=False)
+        with S1() as s:
+            t = models.Tenant(
+                id="t_rst", name="RestartBrand", tms_key_hash="h_rst", tms_api_key_enc="enc_rst"
+            )
+            s.add(t)
+            shp1 = models.Shipment(
+                id="shp_r1", tenant_id="t_rst", awb="AWBRST1", brand="Wakefit",
+                status="NDR", customer_name="Asha", customer_phone="9876543210",
+                preferred_language="en", cod_amount=500,
+            )
+            shp2 = models.Shipment(
+                id="shp_r2", tenant_id="t_rst", awb="AWBRST2", brand="Wakefit",
+                status="OPTED_OUT", customer_name="Bala", customer_phone="9876543211",
+                preferred_language="en", cod_amount=400, opted_out=True,
+            )
+            s.add_all([shp1, shp2])
+            s.flush()
+            c1 = models.Conversation(
+                id="cnv_r1", tenant_id="t_rst", shipment_id="shp_r1", awb="AWBRST1",
+                brand="Wakefit", reason_code="CUSTOMER_NOT_REACHABLE", language="en",
+                state=states.AWAITING_CUSTOMER, chat_token="tok_r1",
+            )
+            c2 = models.Conversation(
+                id="cnv_r2", tenant_id="t_rst", shipment_id="shp_r2", awb="AWBRST2",
+                brand="Wakefit", reason_code="CUSTOMER_NOT_REACHABLE", language="en",
+                state=states.OPTED_OUT, opted_out=True, chat_token="tok_r2",
+            )
+            s.add_all([c1, c2])
+            s.flush()
+            past_due = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(minutes=5)
+            s.add(models.ReminderJob(
+                conversation_id="cnv_r1", tenant_id="t_rst", kind="reminder",
+                run_at=past_due, status="pending",
+            ))
+            s.add(models.OptOut(
+                tenant_id="t_rst", phone_hash=masking.hash_phone("9876543211"), awb="AWBRST2"
+            ))
+            payload = {"date": "2026-12-23", "slot": "morning"}
+            s.add(models.ActionExecution(
+                id="act_r1", tenant_id="t_rst", conversation_id="cnv_r1",
+                shipment_id="shp_r1", awb="AWBRST1", action_type="reattempt",
+                idempotency_key=idempotency_key_for("t_rst", "AWBRST1", "reattempt", payload),
+                payload=payload, status="uncertain", attempts=1,
+            ))
+            s.commit()
+        eng1.dispose()
+
+        # Boot 2: fresh SQLAlchemy engine (simulating full worker restart)
+        eng2 = _ce(db_url)
+        S2 = _sm(bind=eng2, autoflush=False, expire_on_commit=False)
+
+        class _FakeRestartClient:
+            def get_shipment(self, awb):
+                return {"status": "REATTEMPT_SCHEDULED", "next_attempt": {"date": "2026-12-23", "slot": "morning"}}
+
+        with S2() as s:
+            t2 = s.get(models.Tenant, "t_rst")
+            # 1) Due reminder survives and runs
+            orchestrator.process_due_jobs(s, _FakeRestartClient())
+            job = s.execute(select(models.ReminderJob).where(
+                models.ReminderJob.conversation_id == "cnv_r1",
+                models.ReminderJob.kind == "reminder",
+            )).scalar_one()
+            assert job.status != "pending"
+
+            # 2) Uncertain action survives and reconciles cleanly
+            n_rec = reconcile_pending_actions(s, "t_rst", _FakeRestartClient())
+            assert n_rec == 1
+            act = s.execute(select(models.ActionExecution).where(
+                models.ActionExecution.awb == "AWBRST1")).scalar_one()
+            assert act.status == "succeeded"
+
+            # 3) Opt-out survives and blocks future messages
+            assert orchestrator.handle_customer_message(s, t2, "cnv_r2", "hi there") == []
+            assert s.get(models.Conversation, "cnv_r2").opted_out is True
+        eng2.dispose()
+
+
 

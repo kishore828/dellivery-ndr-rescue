@@ -6,7 +6,16 @@ import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
+
+# Minimal valid 16x16 ICO (transparent 1x1 32-bit BGRA embedded in ICO container)
+_FAVICON_ICO = (
+    b"\x00\x00\x01\x00\x01\x00\x01\x01\x00\x00\x01\x00 \x00(\x00\x00\x00\x16\x00\x00\x00"
+    b"(\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x01\x00 \x00\x00\x00\x00\x00\x08\x00\x00\x00"
+    b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    b"\xf9\x73\x16\xff\x00\x00\x00\x00"
+)
 
 from .config import settings
 from .db import ping
@@ -57,6 +66,12 @@ def readyz():
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 if os.path.isdir(STATIC_DIR):
     app.mount("/chat-static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(content=_FAVICON_ICO, media_type="image/x-icon",
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/")
