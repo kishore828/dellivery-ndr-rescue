@@ -69,10 +69,11 @@ renders the combined `docs/eval-report.md`.
 
 ## Known gaps / honest limitations
 
-1. **Public hosting deployment** — no hosting provider credentials (Render,
-   Railway, Fly, Hugging Face) were configured in this local Mac workspace;
-   PostgreSQL 17 migration/startup, container, health, and judge HTTP
-   verification passed locally.
+1. **Render free-tier hosting limits** — live deployment at
+   `https://dellivery-ndr-rescue-1fk7.onrender.com` uses Render Free Web
+   Service (15-min idle sleep with cold start) and Render Free PostgreSQL
+   (30-day database expiration unless upgraded or pointed to an external
+   persistent Postgres host before 31 January 2027).
 2. **HOLD033 Friday behavior** — `HOLD033` runs on simulated Friday (`weekday=4`)
    where Hindi `"परसों"` (`+2` days) resolves to Sunday, so the deterministic
    safety rule blocks Sunday scheduling as designed; on serviceable weekdays it

@@ -55,7 +55,7 @@
 
 ## HTTP Judge Endpoint Verification (`POST /api/eval/...`)
 
-- Target: `http://127.0.0.1:8766` · Passed: **5/5**
+- Target: `https://dellivery-ndr-rescue-1fk7.onrender.com` · Passed: **5/5**
 
 ## Representative failures & root-cause classification
 
