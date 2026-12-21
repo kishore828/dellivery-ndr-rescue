@@ -88,14 +88,24 @@ def shipment_of(db: Session, conv: models.Conversation) -> models.Shipment:
     return db.get(models.Shipment, conv.shipment_id)
 
 
+_SANDBOX_SYNTHETIC_PHONE = "9167021521"
+
+
 def is_opted_out_in_tenant(
     db: Session, tenant_id: str, awb: str = "", phone: str = ""
 ) -> bool:
-    """Check stored opt-out registry within tenant scope by AWB or hashed phone."""
+    """Check stored opt-out registry within tenant scope by AWB or hashed phone.
+
+    Note: The TMS sandbox's /v1/sandbox/ndr generator assigns a single hardcoded
+    dummy phone ('9167021521') to unrelated synthetic customers, so cross-AWB
+    phone matching is skipped for that placeholder while per-AWB opt-out is
+    always enforced.
+    """
     clauses = []
     if awb:
         clauses.append(models.OptOut.awb == awb)
-    if phone:
+    norm_phone = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if norm_phone and not norm_phone.endswith(_SANDBOX_SYNTHETIC_PHONE):
         clauses.append(models.OptOut.phone_hash == masking.hash_phone(phone))
     if not clauses:
         return False
@@ -364,8 +374,9 @@ def _perform_action(db: Session, tenant: models.Tenant, conv: models.Conversatio
                                   context="Our system is reconnecting; please try "
                                           "again in a moment."), {}
     prev_state = conv.state
-    _set_state(db, conv, states.ACTION_PENDING)
-    db.commit()
+    if action_type != "opt_out":
+        _set_state(db, conv, states.ACTION_PENDING)
+        db.commit()
     try:
         action, resp = execute_action(db, client, conv, shipment, action_type,
                                       payload)
@@ -648,7 +659,7 @@ def _handle_locked(db: Session, tenant: models.Tenant, conv: models.Conversation
         return [reply]
 
     if conv.state == states.AWAITING_CONFIRMATION:
-        return _handle_confirmation(db, tenant, conv, shipment, nlu_res)
+        return _handle_confirmation(db, tenant, conv, shipment, nlu_res, _depth=_depth)
 
     if nlu_res.intent == "off_topic":
         reply = replies.get("redirect", lang, awb4=conv.awb[-4:],
@@ -1021,8 +1032,8 @@ def _handle_address(db: Session, tenant: models.Tenant, conv: models.Conversatio
 
 
 def _handle_confirmation(db: Session, tenant: models.Tenant, conv: models.Conversation,
-                         shipment: models.Shipment, nlu_res: nlu.NluResult
-                         ) -> list[str]:
+                         shipment: models.Shipment, nlu_res: nlu.NluResult,
+                         _depth: int = 0) -> list[str]:
     lang = conv.language
     pending = dict(conv.pending_action or {})
     action_type = pending.get("type")

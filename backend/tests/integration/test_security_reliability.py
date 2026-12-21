@@ -430,3 +430,47 @@ class TestPhase5Reliability:
         with pytest.raises(TimeoutError):
             worker_a.acquire("kid1", block=False)
         assert worker_b.snapshot("kid1") == 4
+
+
+class TestPhase7And8ConfigOps:
+    def test_production_config_rejects_weak_secrets(self, monkeypatch):
+        from app.config import load_settings
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        monkeypatch.setenv("APP_SECRET", "change-me-to-a-long-random-string")
+        monkeypatch.setenv("ADMIN_PASSWORD", "demo-admin")
+        with pytest.raises(RuntimeError):
+            load_settings()
+
+        monkeypatch.setenv("APP_SECRET", "a" * 64)
+        with pytest.raises(RuntimeError):
+            load_settings()
+
+        monkeypatch.setenv("ADMIN_PASSWORD", "strong-unique-prod-pw-2026")
+        s = load_settings()
+        assert s.admin_password == "strong-unique-prod-pw-2026"
+
+    def test_ops_session_endpoint_and_brand_allowed_actions(self, wired_client):
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client, brand="Wakefit")
+        r = client.get("/api/ops/session")
+        assert r.status_code == 200 and r.json()["authenticated"] is False
+
+        client.post("/api/ops/login", json={"username": "admin", "password": "test-admin"})
+        r2 = client.get("/api/ops/session")
+        assert r2.status_code == 200 and r2.json()["authenticated"] is True
+
+        # Restrict Wakefit to address,opt_out only (disallow reattempt)
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            b = db.execute(select(models.Brand).where(
+                models.Brand.tenant_id == t.id, models.Brand.name == "Wakefit"
+            )).scalar_one()
+            b.allowed_actions = "address,opt_out"
+            db.commit()
+
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            orchestrator.handle_customer_message(db, t, conv_id, "kal subah")
+            out = orchestrator.handle_customer_message(db, t, conv_id, "yes")
+            assert not any(w[0] == "reattempt" for w in fake_tms.writes)
+            assert len(out) == 1
+

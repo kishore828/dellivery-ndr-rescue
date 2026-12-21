@@ -2,6 +2,7 @@
 takeover, manual messaging, analytics, brand configuration."""
 from __future__ import annotations
 
+import hashlib
 import hmac
 import secrets
 import time
@@ -21,9 +22,34 @@ from ..services import get_or_create_default_tenant
 
 router = APIRouter(prefix="/api/ops", tags=["ops"])
 
-# in-memory sessions (single-process deployment); signed with APP_SECRET
-_sessions: dict[str, float] = {}
 SESSION_TTL = 60 * 60 * 12
+_revoked_sessions: set[str] = set()
+
+
+def _sign_session(username: str) -> str:
+    exp = int(time.time()) + SESSION_TTL
+    nonce = secrets.token_urlsafe(16)
+    payload = f"{username}.{exp}.{nonce}"
+    sig = hmac.new(settings.app_secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def _verify_session(token: str | None) -> bool:
+    if not token or token in _revoked_sessions:
+        return False
+    parts = token.split(".")
+    if len(parts) != 4:
+        return False
+    username, exp_s, nonce, sig = parts
+    try:
+        exp = int(exp_s)
+    except ValueError:
+        return False
+    if exp < time.time():
+        return False
+    payload = f"{username}.{exp_s}.{nonce}"
+    expected = hmac.new(settings.app_secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
 
 
 def _client_hash(db: Session, conv: models.Conversation) -> str:
@@ -32,7 +58,7 @@ def _client_hash(db: Session, conv: models.Conversation) -> str:
 
 
 def require_auth(request_session: str | None) -> None:
-    if not request_session or _sessions.get(request_session, 0) < time.time():
+    if not _verify_session(request_session):
         raise HTTPException(status_code=401, detail="not authenticated")
 
 
@@ -47,8 +73,7 @@ def login(body: LoginRequest, response: Response):
     ok_pass = hmac.compare_digest(body.password, settings.admin_password)
     if not (ok_user and ok_pass):
         raise HTTPException(status_code=401, detail="invalid credentials")
-    token = secrets.token_urlsafe(32)
-    _sessions[token] = time.time() + SESSION_TTL
+    token = _sign_session(body.username)
     response.set_cookie("ops_session", token, httponly=True, samesite="lax",
                         max_age=SESSION_TTL)
     return {"ok": True}
@@ -56,13 +81,19 @@ def login(body: LoginRequest, response: Response):
 
 @router.post("/logout")
 def logout(response: Response, ops_session: str | None = Cookie(default=None)):
-    _sessions.pop(ops_session or "", None)
+    if ops_session:
+        _revoked_sessions.add(ops_session)
     response.delete_cookie("ops_session")
     return {"ok": True}
 
 
 def auth_guard(ops_session: str | None = Cookie(default=None)) -> None:
     require_auth(ops_session)
+
+
+@router.get("/session")
+def session_status(ops_session: str | None = Cookie(default=None)):
+    return {"authenticated": _verify_session(ops_session)}
 
 
 @router.get("/overview")
@@ -177,6 +208,7 @@ def conversation_detail(conv_id: str, ops_session: str | None = Cookie(default=N
         models.ReminderJob.conversation_id == conv.id)).scalars().all()
     return {
         "conversation_id": conv.id,
+        "chat_token": conv.chat_token,
         "state": conv.state,
         "outcome": conv.outcome,
         "language": conv.language,

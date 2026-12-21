@@ -208,8 +208,9 @@
   function hideTyping() { const t = $("typingRow"); if (t) t.remove(); }
 
   function setHeader(conv) {
+    state.reasonCode = conv.reason_code || "CUSTOMER_NOT_REACHABLE";
     $("hdrName").textContent = (conv.brand || "Dellivery") + " Support";
-    $("hdrSub").innerHTML = `<span class="dot">●</span> online · AWB ${esc(conv.awb_masked)} · ${esc(conv.reason_code.replaceAll("_", " ").toLowerCase())}`;
+    $("hdrSub").innerHTML = `<span class="dot">●</span> online · AWB ${esc(conv.awb_masked)} · ${esc(state.reasonCode.replaceAll("_", " ").toLowerCase())}`;
   }
 
   function applyConv(conv) {
@@ -280,8 +281,10 @@
       state.token = conv.token || conv.conversation_id;
       applyConv(conv);
     } finally {
-      $("btnStart").disabled = false;
-      $("btnStart").textContent = "Start chat";
+      if ($("btnStart")) {
+        $("btnStart").disabled = false;
+        $("btnStart").textContent = "Start chat";
+      }
     }
   }
 
@@ -299,7 +302,7 @@
   $("input").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
   for (const btn of document.querySelectorAll("#langbar button")) {
     btn.addEventListener("click", () => {
-      const reason = $("selReason") ? $("selReason").value : "CUSTOMER_NOT_REACHABLE";
+      const reason = state.reasonCode || ($("selReason") ? $("selReason").value : "CUSTOMER_NOT_REACHABLE");
       const pre = PREFILL[btn.dataset.l];
       $("input").value = (pre && pre[reason]) || "";
       $("input").focus();

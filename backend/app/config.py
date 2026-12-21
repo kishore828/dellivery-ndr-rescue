@@ -10,6 +10,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Environment: development | production
+    environment: str = "development"
+
     # Database
     database_url: str = "sqlite:///./ndr_rescue.db"
 
@@ -19,8 +22,8 @@ class Settings(BaseSettings):
     tms_tenant_name: str = "ndr-rescue-pilot"
 
     # Security
-    app_secret: str = ""  # empty -> generated & persisted next to the DB
-    admin_password: str = "demo-admin"
+    app_secret: str = ""
+    admin_password: str = ""
     admin_user: str = "admin"
     session_ttl_min: int = 720
 
@@ -28,7 +31,7 @@ class Settings(BaseSettings):
     eval_enabled: bool = False
 
     # LLM
-    llm_provider: str = "none"  # none | zai | openai_compat
+    llm_provider: str = "none"  # none | groq | gemini | openai_compat | zai
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
@@ -52,8 +55,16 @@ class Settings(BaseSettings):
 
 def load_settings() -> Settings:
     s = Settings()
-    if not s.app_secret:
-        s.app_secret = os.environ.get("APP_SECRET") or secrets.token_hex(32)
+    is_prod = s.environment.lower().strip() == "production"
+    if not s.app_secret or (is_prod and s.app_secret == "change-me-to-a-long-random-string"):
+        if is_prod:
+            raise RuntimeError("APP_SECRET must be set to a strong secret in production")
+        s.app_secret = secrets.token_hex(32)
+    if not s.admin_password or s.admin_password == "demo-admin":
+        if is_prod:
+            raise RuntimeError("ADMIN_PASSWORD must be set to a strong password in production")
+        if not s.admin_password:
+            s.admin_password = secrets.token_urlsafe(18)
     return s
 
 

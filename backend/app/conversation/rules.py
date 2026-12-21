@@ -48,7 +48,7 @@ SLOT_HINTS_RE = {
     ),
     "evening": re.compile(
         r"(?<!\w)(?:evening|evng|eve|evn|शाम|shaam|sham|மாலை|maalai|malai|"
-        r"4\s*pm|5\s*pm|6\s*pm|7\s*pm|8\s*pm|raat|रात|night|tonight)(?!\w)",
+        r"4\s*pm|5\s*pm|6\s*pm|7\s*pm|8\s*pm|raat|रात|night|tonight|இரவு|iravu)(?!\w)",
         re.I,
     ),
 }
@@ -70,8 +70,11 @@ _PAST_DAY_RE = re.compile(
     r"(?<!\w)(?:yesterday|yday|बीता\s*कल|நேற்று|nethu)(?!\w)", re.I
 )
 
+# English pre-negators precede the negated word ("not today", "don't want morning").
+# Indic negators ("nahi", "mat", "नहीं", "வேண்டாம்") follow the negated word ("aaj nahi, kal"),
+# so they must NOT negate the following word!
 _NEG_BEFORE_RE = re.compile(
-    r"(?:not|don'?t|do\s+not|no|never|nahi|nhi|nahin|mat|नहीं|मत|இல்லை|வேண்டாம்)\s+$",
+    r"(?:not|don'?t|do\s+not|never)\s+$",
     re.I,
 )
 _NEG_AFTER_RE = re.compile(

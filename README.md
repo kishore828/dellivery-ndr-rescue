@@ -113,7 +113,7 @@ uvicorn app.main:app --reload --port 8000
 Open:
 
 - Customer chat demo: `http://localhost:8000/chat`
-- Operations console: `http://localhost:8000/ops` (default demo login `admin` / `demo-admin`)
+- Operations console: `http://localhost:8000/ops` (sign in with `admin` and your configured `ADMIN_PASSWORD`)
 - API docs: `http://localhost:8000/docs`
 
 On first boot the app creates its own TMS sandbox tenant automatically
@@ -134,11 +134,11 @@ See [.env.example](.env.example) — placeholders only, never commit real keys.
 | `DATABASE_URL` | `sqlite:///./ndr_rescue.db` | SQLite file or Postgres URL |
 | `TMS_BASE_URL` | `https://d2fx6o52qv8n2b.cloudfront.net` | TMS sandbox base |
 | `TMS_API_KEY` | *(empty — auto-provisions a tenant)* | Existing TMS key to use |
-| `APP_SECRET` | generated | Encrypts stored judge keys, signs sessions |
-| `ADMIN_PASSWORD` | `demo-admin` | Ops console login (change for real use) |
+| `APP_SECRET` | random per boot (required in prod) | Encrypts stored judge keys, signs sessions |
+| `ADMIN_PASSWORD` | random per boot (required in prod) | Ops console login |
 | `EVAL_ENABLED` | `false` | Enables the judge evaluation endpoints |
-| `LLM_PROVIDER` | `none` | `zai` \| `openai_compat` \| `none` |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | — | For `openai_compat` (Gemini/Groq/…) |
+| `LLM_PROVIDER` | `none` | `groq` \| `gemini` \| `openai_compat` \| `zai` \| `none` |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | — | Provider credentials/model (e.g. Groq `qwen/qwen3.8-27b`) |
 | `REMINDER_AFTER_MIN` | `60` | Minutes before the single reminder |
 | `ESCALATE_AFTER_MIN` | `120` | Minutes after contact to escalate to humans |
 | `POLL_INTERVAL_SEC` | `45` | NDR polling cadence |

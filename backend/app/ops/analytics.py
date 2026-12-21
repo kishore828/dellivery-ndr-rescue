@@ -102,6 +102,8 @@ def overview(db: Session, tenant_id: str | None = None) -> dict:
                                            if cost_per_rescued else None),
         "ai_cost_usd": round(ai_cost_usd, 4),
         "ai_calls": ai_calls,
+        "llm_provider": settings.llm_provider,
+        "llm_model": settings.llm_model,
         "messages_sent": msgs or 0,
     }
 

@@ -1,72 +1,55 @@
 # Deployment
 
-## Status
+## Production Blueprint (Render + Managed PostgreSQL)
 
-- **Ready-to-deploy stage built and verified**: `.zcode-site/stage/` passed
-  `zcode-site check` (`{"status":"live","httpStatus":200}`) with the full app,
-  vendor deps (linux x86-64 wheels) and a self-contained `start.sh`.
-- **The actual upload was blocked**: the ZCode Sites CLI rejected the sandbox's
-  stored credentials (`UNAUTHENTICATED`), and no GitHub credentials exist in
-  this environment either. Deploying therefore needs one interactive step by
-  the user (see below). Everything is prepared so that step is a single
-  command.
+The repository includes `render.yaml` and a production `Dockerfile` configured
+with:
+- `ENVIRONMENT=production` (enforces non-default `APP_SECRET` and `ADMIN_PASSWORD`)
+- Managed PostgreSQL (`DATABASE_URL` via `psycopg`)
+- Automatic Alembic migrations on boot (`alembic upgrade head && uvicorn ...`)
+- Health check endpoint (`/healthz`, `/readyz`)
+- `EVAL_ENABLED=true` for judge endpoints
 
-## One-command deploy (ZCode Sites)
+### Deploy via Render Blueprint
+1. Push repository to GitHub (`https://github.com/kishore828/dellivery-ndr-rescue`).
+2. In Render Dashboard -> **New +** -> **Blueprint**, select the repository.
+3. Provide optional `LLM_API_KEY` (Groq/Gemini) if hybrid LLM mode is desired.
+4. Once live, verify externally with:
+   ```bash
+   python scripts/verify_judge_http.py --base-url https://<your-app-url> --record
+   ```
 
-After signing in to ZCode Sites in this environment:
-
-```bash
-node skills/site-deploy/scripts/zcode-site.mjs deploy \
-  ndr-rescue/.zcode-site/stage --new --name "Dellivery NDR Rescue" \
-  --prefix ndr-rescue
-```
-
-The stage serves on `$PORT` (3000): landing page at `/`, chat at `/chat`,
-console at `/ops`, API + judge endpoints under `/api`. The app self-provisions
-its TMS sandbox tenant on first boot — no secrets are packaged. Note: the
-runtime's data directory is ephemeral across redeploys; within a running
-deployment the SQLite DB (in `$DATA_DIR`) persists.
-
-## Production-style deploy (Docker + Postgres)
+## Docker Compose (PostgreSQL 16 + API)
 
 ```bash
-cd ndr-rescue
-docker compose up --build      # API on :8000, Postgres with a real volume
-alembic upgrade head           # (inside the api container, if needed)
+cp .env.example .env
+# Edit .env: set strong APP_SECRET, ADMIN_PASSWORD, and optional LLM_API_KEY
+docker compose up --build -d
 ```
 
-Set `DATABASE_URL`, `ADMIN_PASSWORD`, optionally `TMS_API_KEY`, `LLM_PROVIDER`
-(+ `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`), `EVAL_ENABLED=true`.
-Estimated monthly cost: ₹0 (sandbox) to ~₹400–900 (small VPS); LLM optional
-($5–15); messaging ~₹300 at pilot volume. Cost per rescued shipment stays well
-under the ₹10 target (see docs/metrics.md).
-
-## Verification performed in this environment
-
-`scripts/verify_app.sh` boots the real app with uvicorn and exercises it over
-HTTP — **15/15 checks passed**, including against the live TMS sandbox:
-
-- healthz, landing/chat/ops pages, ops login + overview + analytics
-- chat demo start → Hinglish reschedule ask → confirm → **real TMS write**
-- judge endpoint `POST /api/eval/conversations` with a fresh judge tenant
-- Tamil address correction → confirm → **TMS shows the updated pincode**
-- judge API key never appears in any response
-
-## Local run
+## Local Development Run
 
 ```bash
 cd backend
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+export APP_SECRET=$(python -c "import secrets; print(secrets.token_hex(32))")
+export ADMIN_PASSWORD="your-strong-password"
+export EVAL_ENABLED=true
 alembic upgrade head
-uvicorn app.main:app --port 8000        # http://localhost:8000
+uvicorn app.main:app --port 8000
 ```
 
-## Tests
+## Verification Performed
 
-```bash
-cd backend
-pytest tests/unit tests/integration -q     # 79 passed
-pytest tests/e2e -m live -q                # 5 passed (real sandbox)
-python ../scripts/eval_harness.py --mode local --limit 300   # 300/300
-python ../scripts/eval_harness.py --mode live  --limit 300   # 300/300 (real TMS)
-```
+- **Unit + Integration Suite:** `pytest tests/unit tests/integration -q` -> **100 passed, 1 skipped**
+- **Live TMS Sandbox E2E:** `pytest tests/e2e -m live -q` -> **5 passed**
+- **External HTTP Judge Verification (`scripts/verify_judge_http.py`):** **5/5 checks passed** against live TMS sandbox (English negated reschedule, Hindi address + pincode serviceability, Tamil prepaid + STOP opt-out, zero key leakage).
+- **Playwright Browser Verification:** Desktop (`1440×900`) and mobile (`390×844`) across `/`, `/chat`, `/ops` (Overview, Inbox, Conversation Takeover/Manual/Release, Analytics, Brand Config) -> **0 console errors, 0 page errors**.
+
+## Current Hosting Status
+
+- Local container/HTTP/DB verification is complete and passing.
+- Public cloud hosting upload is pending hosting provider account credentials
+  (Render / Railway / Fly / HF Spaces) — no paid infrastructure was purchased
+  and no temporary tunnels were used.

@@ -9,56 +9,64 @@
   body { margin: 0; }
   .shell { display: flex; min-height: 100dvh; }
   .side {
-    width: 210px; background: var(--brand); color: #c9cee4; flex: none;
+    width: 224px; background: var(--brand); color: #c9cee4; flex: none;
     display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh;
   }
-  .side .logo { padding: 18px 16px 12px; color: #fff; font-weight: 800; font-size: 1rem; }
+  .side .logo { padding: 18px 16px 12px; color: #fff; font-weight: 800; font-size: 1rem; letter-spacing: -0.01em; }
   .side .logo .accent { color: var(--brand-accent); }
-  .side nav { display: flex; flex-direction: column; padding: 6px 8px; gap: 2px; flex: 1; }
+  .side nav { display: flex; flex-direction: column; padding: 6px 8px; gap: 3px; flex: 1; }
   .side nav a {
     color: #c9cee4; text-decoration: none; padding: 9px 12px; border-radius: 9px;
-    font-size: 0.9rem;
+    font-size: 0.9rem; display: flex; align-items: center; gap: 8px;
   }
-  .side nav a.active { background: #3a4374; color: #fff; }
+  .side nav a.active { background: #3a4374; color: #fff; font-weight: 600; }
   .side nav a:hover { background: #333c66; }
-  .side .foot { padding: 12px 14px; font-size: 0.7rem; color: #8d94b8; }
-  .main { flex: 1; min-width: 0; padding: 18px clamp(12px, 3vw, 26px); max-width: 1200px; }
-  .main h1 { font-size: clamp(1.2rem, 3.4vw, 1.6rem); margin: 4px 0 16px; }
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .filters input, .filters select { min-width: 120px; }
+  .side .foot { padding: 12px 14px; font-size: 0.72rem; color: #9ea6c9; border-top: 1px solid rgba(255,255,255,.08); }
+  .main { flex: 1; min-width: 0; padding: 18px clamp(12px, 3vw, 28px); max-width: 1240px; }
+  .page-hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 14px; }
+  .page-hdr h1 { font-size: clamp(1.2rem, 3.4vw, 1.6rem); margin: 0; }
+  .live-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--ink-soft); background: #fff; border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+  .filters input:not([type="checkbox"]), .filters select { min-width: 125px; min-height: 38px; }
+  .filters input[type="checkbox"] { width: 16px; height: 16px; flex: none; min-width: 0; min-height: 0; margin: 0; }
   .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
   .pager { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
   .two-col { display: grid; grid-template-columns: minmax(300px, 1.2fr) minmax(280px, 1fr); gap: 14px; }
-  @media (max-width: 880px) { .two-col { grid-template-columns: 1fr; } }
-  .msgs { max-height: 480px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-  .msg { max-width: 85%; padding: 7px 11px; border-radius: 12px; font-size: 0.88rem;
+  @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+  .msgs { max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 4px; background: #faf8f4; border-radius: 10px; border: 1px solid var(--line); }
+  .msg { max-width: 85%; padding: 8px 12px; border-radius: 12px; font-size: 0.88rem;
          overflow-wrap: anywhere; white-space: pre-wrap; }
   .msg.agent { background: #fff; border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 4px; }
   .msg.customer { background: var(--bubble-out); align-self: flex-end; border-bottom-right-radius: 4px; }
-  .msg.human_agent { background: #e7ecfb; align-self: flex-end; border-bottom-right-radius: 4px; }
-  .msg .t { display: block; font-size: 0.62rem; color: var(--ink-soft); text-align: right; margin-top: 3px; }
-  .tl { list-style: none; margin: 0; padding: 0; font-size: 0.8rem; }
-  .tl li { padding: 6px 0 6px 18px; border-left: 2px solid var(--line); position: relative; }
-  .tl li::before { content: ""; position: absolute; left: -5px; top: 11px; width: 8px; height: 8px;
+  .msg.human_agent { background: #e7ecfb; align-self: flex-end; border-bottom-right-radius: 4px; border: 1px solid #cad6f5; }
+  .msg .t { display: block; font-size: 0.65rem; color: var(--ink-soft); text-align: right; margin-top: 3px; }
+  .tl { list-style: none; margin: 0; padding: 0; font-size: 0.82rem; }
+  .tl li { padding: 7px 0 7px 18px; border-left: 2px solid var(--line); position: relative; }
+  .tl li::before { content: ""; position: absolute; left: -5px; top: 12px; width: 8px; height: 8px;
                    border-radius: 50%; background: var(--brand-accent); }
   .tl li.warn::before { background: var(--bad); }
   .tl li.ok::before { background: var(--ok); }
-  .tl .when { color: var(--ink-soft); font-size: 0.68rem; }
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 0.85rem; }
+  .tl .ev { font-weight: 600; color: var(--brand); }
+  .tl .when { color: var(--ink-soft); font-size: 0.7rem; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 0.85rem; }
   .kv dt { color: var(--ink-soft); }
   .kv dd { margin: 0; word-break: break-word; }
-  .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; }
-  .login-wrap .card { width: min(360px, 100%); }
-  .barlabel { font-size: 0.72rem; color: var(--ink-soft); margin-top: 8px; }
-  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.72rem; color: var(--ink-soft); margin-top: 6px; }
+  .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--brand); }
+  .login-wrap .card { width: min(380px, 100%); box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+  .barlabel { font-size: 0.75rem; color: var(--ink-soft); margin-top: 8px; }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.75rem; color: var(--ink-soft); margin-top: 6px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .endpoint { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.74rem;
+              background: #f5f3ee; padding: 8px; border-radius: 8px; overflow-x: auto; margin: 0; }
   @media (max-width: 780px) {
     .shell { flex-direction: column; }
-    .side { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; }
-    .side .logo { padding: 12px 14px; }
-    .side nav { flex-direction: row; overflow-x: auto; padding: 6px; }
-    .side nav a { white-space: nowrap; }
+    .side { width: 100%; height: auto; position: sticky; top: 0; z-index: 20; flex-direction: column; align-items: stretch; }
+    .side .logo { padding: 10px 14px 4px; font-size: 0.95rem; }
+    .side nav { flex-direction: row; overflow-x: auto; padding: 4px 8px 8px; width: 100%; }
+    .side nav a { white-space: nowrap; padding: 7px 11px; font-size: 0.84rem; }
     .side .foot { display: none; }
+    .filters input:not([type="checkbox"]), .filters select { flex: 1 1 140px; }
   }
 </style>
 </head>
@@ -66,14 +74,14 @@
 
 <div class="login-wrap" id="loginView" style="display:none;">
   <div class="card">
-    <h2 style="margin-top:0;">Operations console</h2>
-    <p class="muted">Sign in to the NDR desk console.</p>
-    <div style="display:grid;gap:8px;">
-      <input id="luser" placeholder="username" value="admin">
-      <input id="lpass" type="password" placeholder="password">
+    <div class="tag brand" style="margin-bottom:8px;">Dellivery NDR Desk</div>
+    <h2 style="margin:0 0 6px;">Operations Console</h2>
+    <p class="muted" style="margin-top:0;">Sign in with your configured administrator credentials.</p>
+    <div style="display:grid;gap:9px;">
+      <input id="luser" placeholder="Username" value="admin" aria-label="Username">
+      <input id="lpass" type="password" placeholder="Password" aria-label="Password">
       <button class="btn" id="btnLogin">Sign in</button>
       <div class="error-banner" id="loginErr"></div>
-      <p class="muted">Demo credentials: admin / demo-admin (set ADMIN_PASSWORD to change).</p>
     </div>
   </div>
 </div>
@@ -81,14 +89,15 @@
 <div class="shell" id="appView" style="display:none;">
   <aside class="side">
     <div class="logo">Dellivery <span class="accent">NDR Rescue</span></div>
-    <nav id="nav">
+    <nav id="nav" aria-label="Operations navigation">
       <a href="#/overview">Overview</a>
       <a href="#/inbox">Shipment inbox</a>
       <a href="#/analytics">Analytics</a>
-      <a href="#/brands">Brand configuration</a>
+      <a href="#/brands">Brand config</a>
+      <a href="/chat" target="_blank" rel="noopener">Customer chat ↗</a>
       <a href="#" id="logout">Sign out</a>
     </nav>
-    <div class="foot">Pilot · synthetic sandbox data</div>
+    <div class="foot">Pilot · live SQL metrics</div>
   </aside>
   <main class="main" id="main"></main>
 </div>
@@ -99,6 +108,22 @@
   const main = $("#main");
   const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; };
   const fmt = (n) => n == null ? "—" : (typeof n === "number" ? n.toLocaleString("en-IN") : n);
+  let activeTimer = null;
+
+  function toast(msg, kind = "ok") {
+    const old = document.querySelector(".toast");
+    if (old) old.remove();
+    const el = document.createElement("div");
+    el.className = "toast " + kind;
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 3400);
+  }
+
+  function showLoading(title) {
+    main.innerHTML = `<div class="page-hdr"><h1>${esc(title)}</h1></div>
+      <div class="skeleton-box"></div><div class="skeleton-box" style="height:140px;"></div>`;
+  }
 
   async function api(path, opts) {
     const r = await fetch(path, opts || {});
@@ -107,59 +132,112 @@
     if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status));
     return d;
   }
-  const jsonOpts = (body) => ({ method: "POST", headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify(body) });
+  const jsonOpts = (body, method = "POST") => ({
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
 
-  const STATE_COLORS = { NEW: "#8d94b8", AWAITING_CUSTOMER: "#8d94b8",
+  const STATE_COLORS = {
+    NEW: "#687096", AWAITING_CUSTOMER: "#687096",
     COLLECTING_DETAILS: "#d97b2e", AWAITING_CONFIRMATION: "#d97b2e",
     ACTION_PENDING: "#d97b2e", RESOLVED: "#2e9e6b", ESCALATED: "#c84b4b",
-    HUMAN_TAKEOVER: "#3a4374", REFUSED: "#8c2f2f", OPTED_OUT: "#555", CLOSED: "#555" };
+    HUMAN_TAKEOVER: "#3a4374", REFUSED: "#8c2f2f", OPTED_OUT: "#555", CLOSED: "#555"
+  };
 
-  function stateTag(s) { return `<span class="tag" style="background:${(STATE_COLORS[s] || "#eee")}22;color:${STATE_COLORS[s] || "#555"}">${esc(s)}</span>`; }
+  function stateTag(s) {
+    const c = STATE_COLORS[s] || "#555";
+    return `<span class="tag" style="background:${c}22;color:${c}">${esc(s)}</span>`;
+  }
 
-  // ------------------------------------------------------------- login
-  function showLogin() { $("#loginView").style.display = "flex"; $("#appView").style.display = "none"; }
-  function showApp() { $("#loginView").style.display = "none"; $("#appView").style.display = "flex"; route(); }
+  function showLogin() {
+    clearTimeout(activeTimer);
+    $("#loginView").style.display = "flex";
+    $("#appView").style.display = "none";
+  }
+  function showApp() {
+    $("#loginView").style.display = "none";
+    $("#appView").style.display = "flex";
+    route();
+  }
+
   $("#btnLogin").addEventListener("click", async () => {
+    const btn = $("#btnLogin");
+    btn.disabled = true; btn.textContent = "Signing in…";
+    $("#loginErr").style.display = "none";
     try {
       await api("/api/ops/login", jsonOpts({ username: $("#luser").value, password: $("#lpass").value }));
       showApp();
-    } catch (e) { const el = $("#loginErr"); el.textContent = e.message; el.style.display = "block"; }
+    } catch (e) {
+      const el = $("#loginErr"); el.textContent = e.message; el.style.display = "block";
+    } finally {
+      btn.disabled = false; btn.textContent = "Sign in";
+    }
   });
   $("#lpass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btnLogin").click(); });
-  $("#logout").addEventListener("click", async (e) => { e.preventDefault();
-    await api("/api/ops/logout", { method: "POST" }).catch(() => {}); showLogin(); });
+  $("#logout").addEventListener("click", async (e) => {
+    e.preventDefault();
+    await api("/api/ops/logout", { method: "POST" }).catch(() => {});
+    showLogin();
+  });
 
-  // ------------------------------------------------------------- pages
   function setActive(hash) {
     document.querySelectorAll("#nav a").forEach(a => {
       a.classList.toggle("active", a.getAttribute("href") === hash);
     });
   }
 
-  async function pageOverview() {
+  // ------------------------------------------------------------- overview
+  async function pageOverview(silent = false) {
     setActive("#/overview");
+    if (!silent) showLoading("Overview");
     const d = await api("/api/ops/overview");
     const kpi = (v, l) => `<div class="kpi"><div class="v">${esc(fmt(v))}</div><div class="l">${l}</div></div>`;
+    const aiLabel = d.llm_provider && d.llm_provider !== "none"
+      ? `${d.llm_provider} (${d.llm_model || "default"})`
+      : "deterministic (offline)";
     main.innerHTML = `
-      <h1>Overview</h1>
+      <div class="page-hdr">
+        <h1>Operations Overview</h1>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="live-pill"><i class="live-dot"></i> Live DB · AI: ${esc(aiLabel)}</span>
+          <button class="btn small secondary" id="btnRefreshOv">Refresh</button>
+        </div>
+      </div>
+
+      ${d.total_conversations === 0 ? `<div class="card empty-state">
+        <b>No NDR conversations yet</b>
+        Start a sandbox demo conversation on <a href="/chat" target="_blank" rel="noopener">/chat</a> or wait for the TMS poller.
+      </div>` : ""}
+
+      <div class="section-title">Pipeline &amp; Engagement</div>
       <div class="kpi-grid">
         ${kpi(d.total_ndrs, "Total NDRs")}
         ${kpi(d.contacted + " (" + d.contacted_pct + "%)", "Customers contacted")}
         ${kpi(d.pending, "Pending conversations")}
         ${kpi(d.resolved, "Resolved conversations")}
+        ${kpi(d.human_escalations, "Human escalations")}
+        ${kpi(d.human_takeovers, "Active takeovers")}
+      </div>
+
+      <div class="section-title">Confirmed TMS Outcomes</div>
+      <div class="kpi-grid">
+        ${kpi(d.rescued_pct + "%", "Rescued (" + d.rescued + ")")}
         ${kpi(d.re_attempts_scheduled, "Re-attempts scheduled")}
         ${kpi(d.address_corrections, "Address corrections")}
         ${kpi(d.prepaid_switches, "Prepaid switches")}
         ${kpi(d.refusals_rto, "Refusals / RTO")}
         ${kpi(d.opt_outs, "Opt-outs")}
-        ${kpi(d.human_escalations, "Human escalations")}
-        ${kpi(d.rescued_pct + "%", "Rescued (of conversations)")}
+      </div>
+
+      <div class="section-title">Speed &amp; Unit Economics</div>
+      <div class="kpi-grid">
         ${kpi(d.median_resolution_min == null ? "—" : d.median_resolution_min + "m", "Median resolution")}
         ${kpi(d.avg_resolution_min == null ? "—" : d.avg_resolution_min + "m", "Average resolution")}
         ${kpi("₹" + fmt(d.estimated_savings_inr), "Estimated savings")}
         ${kpi(d.estimated_cost_per_rescued_inr == null ? "—" : "₹" + d.estimated_cost_per_rescued_inr, "Cost / rescued")}
+        ${kpi("$" + (d.ai_cost_usd || 0), "AI cost (" + (d.ai_calls || 0) + " calls)")}
+        ${kpi(d.messages_sent || 0, "Outbound messages")}
       </div>
+
       <div class="note" style="margin-top:14px;">
         <b>Scheduled ≠ delivered.</b> The TMS sandbox confirms writes (re-attempt scheduled,
         address updated, prepaid switched, RTO, opt-out); final delivery confirmation is not
@@ -171,97 +249,134 @@
           ${Object.entries(d.definitions || {}).map(([k, v]) => `<dt><b>${esc(k)}</b></dt><dd>${esc(v)}</dd>`).join("")}
         </dl>
       </div>`;
+    $("#btnRefreshOv").addEventListener("click", () => pageOverview(true));
+    clearTimeout(activeTimer);
+    activeTimer = setTimeout(() => { if ((location.hash || "#/overview") === "#/overview") pageOverview(true); }, 10000);
   }
 
+  // ------------------------------------------------------------- inbox
   async function pageInbox(params) {
     setActive("#/inbox");
-    main.innerHTML = `<h1>Shipment inbox</h1>
-      <div class="filters">
-        <input id="fq" placeholder="Search AWB…" value="${esc(params.get("q") || "")}">
-        <select id="fstatus"><option value="">Any state</option>${["NEW","AWAITING_CUSTOMER","COLLECTING_DETAILS","AWAITING_CONFIRMATION","RESOLVED","ESCALATED","HUMAN_TAKEOVER","REFUSED","OPTED_OUT","CLOSED"].map(s => `<option ${params.get("status") === s ? "selected" : ""}>${s}</option>`).join("")}</select>
-        <select id="freason"><option value="">Any reason</option>${["CUSTOMER_NOT_REACHABLE","ADDRESS_ISSUE","FUTURE_DELIVERY_REQUESTED","COD_NOT_READY","CUSTOMER_REFUSED"].map(s => `<option ${params.get("reason") === s ? "selected" : ""}>${s}</option>`).join("")}</select>
-        <select id="flang"><option value="">Any language</option>${["en","hi","hinglish","ta"].map(s => `<option ${params.get("lang") === s ? "selected" : ""}>${s}</option>`).join("")}</select>
-        <input id="fdate" type="date" value="${esc(params.get("date") || "")}">
-        <label style="font-size:.8rem;"><input type="checkbox" id="fesc" style="margin-right:4px;"> escalation queue</label>
-        <button class="btn small" id="apply">Apply</button>
-      </div>
-      <div class="card table-wrap"><table class="data" id="tbl"></table></div>
-      <div class="pager">
-        <button class="btn small secondary" id="prev">← Prev</button>
-        <span class="muted" id="pinfo"></span>
-        <button class="btn small secondary" id="next">Next →</button>
-      </div>`;
-
+    showLoading("Shipment inbox");
     const page = Math.max(1, parseInt(params.get("page") || "1"));
     const qs = new URLSearchParams();
     if (params.get("q")) qs.set("query", params.get("q"));
-    for (const [from, to] of [["status","status"],["reason","reason"],["lang","language"],["date","date"]])
+    for (const [from, to] of [["status","status"],["reason","reason"],["lang","language"],["brand","brand"],["date","date"]])
       if (params.get(from)) qs.set(to, params.get(from));
-    if ($("#fesc") && params.get("esc") === "1") qs.set("escalation_queue", "1");
+    if (params.get("esc") === "1") qs.set("escalation_queue", "1");
     qs.set("page", page);
-    const d = await api("/api/ops/shipments?" + qs.toString());
-    $("#tbl").innerHTML = `<thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>State</th>
-      <th>Outcome</th><th>Lang</th><th>Customer</th><th>Phone</th><th>Next attempt</th><th>Updated</th></tr></thead>
-      <tbody>${d.items.map(it => `<tr class="clickable" data-cid="${esc(it.conversation_id)}">
-        <td><b>…${esc(it.awb.slice(-4))}</b></td><td>${esc(it.brand)}</td>
-        <td class="muted">${esc(it.reason_code)}</td><td>${stateTag(it.state)}</td>
-        <td>${esc(it.outcome || "—")}</td><td>${esc(it.language)}</td>
-        <td>${esc(it.customer || "—")}</td><td class="muted">${esc(it.phone_masked)}</td>
-        <td>${esc(it.next_attempt || "—")}</td>
-        <td class="muted">${esc(it.updated_at.slice(0, 16).replace("T", " "))}</td>
-      </tr>`).join("") || '<tr><td colspan="10" class="muted">No conversations match.</td></tr>'}</tbody>`;
-    $("#pinfo").textContent = `page ${page} · ${fmt(d.total)} total`;
+
+    const [d, brandsResp] = await Promise.all([
+      api("/api/ops/shipments?" + qs.toString()),
+      api("/api/ops/brands").catch(() => ({ items: [] })),
+    ]);
+    const brandNames = (brandsResp.items || []).map(b => b.name);
+
+    main.innerHTML = `
+      <div class="page-hdr">
+        <h1>Shipment inbox</h1>
+        <span class="live-pill">${fmt(d.total)} matching conversations</span>
+      </div>
+      <div class="filters">
+        <input id="fq" placeholder="Search AWB…" value="${esc(params.get("q") || "")}" aria-label="Search AWB">
+        <select id="fstatus" aria-label="Filter state"><option value="">Any state</option>${["NEW","AWAITING_CUSTOMER","COLLECTING_DETAILS","AWAITING_CONFIRMATION","ACTION_PENDING","RESOLVED","ESCALATED","HUMAN_TAKEOVER","REFUSED","OPTED_OUT","CLOSED"].map(s => `<option ${params.get("status") === s ? "selected" : ""}>${s}</option>`).join("")}</select>
+        <select id="freason" aria-label="Filter reason"><option value="">Any reason</option>${["CUSTOMER_NOT_REACHABLE","ADDRESS_ISSUE","FUTURE_DELIVERY_REQUESTED","COD_NOT_READY","CUSTOMER_REFUSED"].map(s => `<option ${params.get("reason") === s ? "selected" : ""}>${s}</option>`).join("")}</select>
+        <select id="flang" aria-label="Filter language"><option value="">Any language</option>${["en","hi","hinglish","ta"].map(s => `<option ${params.get("lang") === s ? "selected" : ""}>${s}</option>`).join("")}</select>
+        <select id="fbrand" aria-label="Filter brand"><option value="">Any brand</option>${brandNames.map(b => `<option ${params.get("brand") === b ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>
+        <input id="fdate" type="date" value="${esc(params.get("date") || "")}" aria-label="Filter date">
+        <label style="font-size:.84rem;display:inline-flex;align-items:center;gap:5px;">
+          <input type="checkbox" id="fesc" ${params.get("esc") === "1" ? "checked" : ""}> escalation queue
+        </label>
+        <button class="btn small" id="apply">Apply</button>
+        <button class="btn small secondary" id="resetFilters">Reset</button>
+      </div>
+      <div class="card table-wrap"><table class="data" id="tbl">
+        <thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>State</th>
+        <th>Outcome</th><th>Lang</th><th>Customer</th><th>Phone</th><th>Next attempt</th><th>Updated</th></tr></thead>
+        <tbody>${d.items.map(it => `<tr class="clickable" data-cid="${esc(it.conversation_id)}">
+          <td><b>…${esc(it.awb.slice(-4))}</b></td><td>${esc(it.brand)}</td>
+          <td class="muted">${esc(it.reason_code)}</td><td>${stateTag(it.state)}</td>
+          <td>${esc(it.outcome || "—")}</td><td>${esc(it.language)}</td>
+          <td>${esc(it.customer || "—")}</td><td class="muted">${esc(it.phone_masked)}</td>
+          <td>${esc(it.next_attempt || "—")}</td>
+          <td class="muted">${esc(it.updated_at.slice(0, 16).replace("T", " "))}</td>
+        </tr>`).join("") || '<tr><td colspan="10"><div class="empty-state"><b>No conversations match these filters</b>Try clearing filters or start a demo chat.</div></td></tr>'}</tbody>
+      </table></div>
+      <div class="pager">
+        <button class="btn small secondary" id="prev" ${page <= 1 ? "disabled" : ""}>← Prev</button>
+        <span class="muted" id="pinfo">page ${page} · ${fmt(d.total)} total</span>
+        <button class="btn small secondary" id="next" ${page * d.per_page >= d.total ? "disabled" : ""}>Next →</button>
+      </div>`;
+
+    const applyFilters = () => {
+      const q = new URLSearchParams();
+      if ($("#fq").value.trim()) q.set("q", $("#fq").value.trim());
+      if ($("#fstatus").value) q.set("status", $("#fstatus").value);
+      if ($("#freason").value) q.set("reason", $("#freason").value);
+      if ($("#flang").value) q.set("lang", $("#flang").value);
+      if ($("#fbrand").value) q.set("brand", $("#fbrand").value);
+      if ($("#fdate").value) q.set("date", $("#fdate").value);
+      if ($("#fesc").checked) q.set("esc", "1");
+      location.hash = "#/inbox?" + q.toString();
+    };
     $("#tbl").addEventListener("click", (e) => {
       const tr = e.target.closest("tr[data-cid]");
       if (tr) location.hash = "#/conversation/" + tr.dataset.cid;
     });
-    $("#apply").addEventListener("click", () => {
-      const q = new URLSearchParams();
-      if ($("#fq").value) q.set("q", $("#fq").value);
-      if ($("#fstatus").value) q.set("status", $("#fstatus").value);
-      if ($("#freason").value) q.set("reason", $("#freason").value);
-      if ($("#flang").value) q.set("lang", $("#flang").value);
-      if ($("#fdate").value) q.set("date", $("#fdate").value);
-      if ($("#fesc").checked) q.set("esc", "1");
+    $("#apply").addEventListener("click", applyFilters);
+    $("#fq").addEventListener("keydown", (e) => { if (e.key === "Enter") applyFilters(); });
+    $("#resetFilters").addEventListener("click", () => { location.hash = "#/inbox"; });
+    $("#prev").addEventListener("click", () => {
+      const q = new URLSearchParams(location.hash.split("?")[1] || "");
+      q.set("page", Math.max(1, page - 1));
       location.hash = "#/inbox?" + q.toString();
     });
-    $("#prev").addEventListener("click", () => { const q = new URLSearchParams(location.hash.split("?")[1] || ""); q.set("page", Math.max(1, page - 1)); location.hash = "#/inbox?" + q.toString(); });
-    $("#next").addEventListener("click", () => { const q = new URLSearchParams(location.hash.split("?")[1] || ""); q.set("page", page + 1); location.hash = "#/inbox?" + q.toString(); });
+    $("#next").addEventListener("click", () => {
+      const q = new URLSearchParams(location.hash.split("?")[1] || "");
+      q.set("page", page + 1);
+      location.hash = "#/inbox?" + q.toString();
+    });
   }
 
-  async function pageConversation(cid) {
+  // ------------------------------------------------------------- conversation
+  async function pageConversation(cid, silent = false) {
     setActive("#/inbox");
+    if (!silent) showLoading("Conversation");
     let conv;
     try { conv = await api("/api/ops/conversations/" + cid); }
-    catch (e) { main.innerHTML = `<h1>Conversation</h1><div class="card">${esc(e.message)}</div>`; return; }
+    catch (e) { main.innerHTML = `<h1>Conversation</h1><div class="card error-banner" style="display:block;">${esc(e.message)}</div>`; return; }
+
     const s = conv.shipment;
-    const actionOk = conv.actions.every(a => a.status === "succeeded");
+    const isTerminal = ["RESOLVED","CLOSED","OPTED_OUT","REFUSED"].includes(conv.state);
+    const savedDraft = $("#manualText") ? $("#manualText").value : "";
+
     main.innerHTML = `
       <div class="toolbar">
         <a class="btn small secondary" href="#/inbox">← Inbox</a>
-        <h1 style="margin:0;font-size:1.1rem;">AWB …${esc(s.awb.slice(-4))} · ${esc(conv.reason_code)}</h1>
+        <h1 style="margin:0;font-size:1.12rem;">AWB …${esc(s.awb.slice(-4))} · ${esc(conv.reason_code)}</h1>
         ${stateTag(conv.state)}
         ${conv.outcome ? `<span class="tag ok">${esc(conv.outcome)}</span>` : ""}
+        ${conv.chat_token ? `<a class="btn small secondary" href="/chat#tok=${esc(conv.chat_token)}" target="_blank" rel="noopener">Open chat ↗</a>` : ""}
         <span style="flex:1"></span>
         ${conv.human_takeover
-          ? `<button class="btn small" id="release">Return to agent</button>`
-          : `<button class="btn small danger" id="takeover" ${["RESOLVED","CLOSED","OPTED_OUT","REFUSED"].includes(conv.state) ? "disabled" : ""}>Human takeover</button>`}
+          ? `<button class="btn small" id="release" ${conv.opted_out ? "disabled" : ""}>Return to agent</button>`
+          : `<button class="btn small danger" id="takeover" ${isTerminal ? "disabled" : ""}>Human takeover</button>`}
       </div>
       ${conv.opted_out ? '<div class="note" style="margin-bottom:12px;">Customer opted out — no further automated or manual messages may be sent on this channel.</div>' : ""}
       <div class="two-col">
         <div>
           <div class="card">
-            <b>Conversation</b>
+            <b>Conversation history (${conv.messages.length} messages)</b>
             <div class="msgs" id="msgs" style="margin-top:10px;">
-              ${conv.messages.map(m => `<div class="msg ${esc(m.role)}">${esc(m.text)}<span class="t">${esc(m.role.replace("_", " "))} · ${esc(m.created_at.slice(11, 16))}</span></div>`).join("")}
+              ${conv.messages.map(m => `<div class="msg ${esc(m.role)}">${esc(m.text)}<span class="t">${esc(m.role.replace("_", " "))} · ${esc(m.created_at.slice(11, 16))}</span></div>`).join("") || '<div class="empty-state">No messages yet.</div>'}
             </div>
             <div class="toolbar" style="margin:10px 0 0;">
-              <input id="manualText" style="flex:1;min-width:160px;" placeholder="Manual message as ops agent…">
-              <button class="btn small" id="sendManual">Send</button>
+              <input id="manualText" style="flex:1;min-width:160px;" placeholder="${conv.opted_out ? "Messaging blocked (opted out)" : "Manual message as ops agent…"}" value="${esc(savedDraft)}" ${conv.opted_out ? "disabled" : ""}>
+              <button class="btn small" id="sendManual" ${conv.opted_out ? "disabled" : ""}>Send</button>
             </div>
           </div>
           <div class="card">
-            <b>Shipment & TMS sync</b>
+            <b>Shipment &amp; TMS sync</b>
             <dl class="kv" style="margin-top:8px;">
               <dt>Status</dt><dd>${esc(s.status)} ${s.tms_synced_at ? `<span class="tag ok">synced</span>` : ""}</dd>
               <dt>Brand</dt><dd>${esc(s.brand)}</dd>
@@ -289,16 +404,16 @@
                 <td>${a.attempts}</td><td class="muted">${esc(a.key)}…</td>
                 <td class="muted" style="white-space:normal;">${esc(JSON.stringify(a.payload_masked))}</td>
                 <td class="muted" style="white-space:normal;">${esc(a.last_error || "")}</td>
-              </tr>`).join("") || '<tr><td colspan="6" class="muted">None yet.</td></tr>'}</tbody>
+              </tr>`).join("") || '<tr><td colspan="6" class="muted">No TMS actions executed yet.</td></tr>'}</tbody>
             </table></div>
           </div>
         </div>
         <div>
           <div class="card">
-            <b>Timeline</b>
+            <b>Audit timeline (${conv.timeline.length} events)</b>
             <ul class="tl" style="margin-top:10px;">
-              ${conv.timeline.map(t => `<li class="${t.event.includes("FAILED") ? "warn" : t.event.includes("SUCCEEDED") || t.event.includes("RESOLVED") ? "ok" : ""}">
-                <b>${esc(t.event)}</b> ${esc(t.detail)}<br><span class="when">${esc(t.created_at.slice(0, 19).replace("T", " "))}</span></li>`).join("")}
+              ${conv.timeline.map(t => `<li class="${t.event.includes("FAILED") || t.event.includes("REJECTED") ? "warn" : t.event.includes("SUCCEEDED") || t.event.includes("RESOLVED") || t.event.includes("RECONCILED") ? "ok" : ""}">
+                <span class="ev">${esc(t.event)}</span> ${esc(t.detail)}<br><span class="when">${esc(t.created_at.slice(0, 19).replace("T", " "))} UTC</span></li>`).join("")}
             </ul>
           </div>
           <div class="card">
@@ -306,7 +421,7 @@
             <div class="table-wrap"><table class="data">
               <thead><tr><th>Kind</th><th>Status</th><th>Run at</th></tr></thead>
               <tbody>${conv.reminder_jobs.map(j => `<tr><td>${esc(j.kind)}</td>
-                <td>${j.status === "sent" ? '<span class="tag ok">sent</span>' : j.status === "pending" ? '<span class="tag warn">pending</span>' : esc(j.status)}</td>
+                <td>${j.status === "sent" ? '<span class="tag ok">sent</span>' : j.status === "pending" ? '<span class="tag warn">pending</span>' : '<span class="tag">' + esc(j.status) + '</span>'}</td>
                 <td class="muted">${esc(j.run_at.slice(0, 19).replace("T", " "))}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">None.</td></tr>'}</tbody>
             </table></div>
           </div>
@@ -316,24 +431,34 @@
     const msgsEl = $("#msgs"); msgsEl.scrollTop = msgsEl.scrollHeight;
     const to = $("#takeover"), rel = $("#release");
     if (to) to.addEventListener("click", async () => {
-      await api(`/api/ops/conversations/${cid}/takeover`, { method: "POST" }); pageConversation(cid); });
+      try { await api(`/api/ops/conversations/${cid}/takeover`, { method: "POST" }); toast("Human takeover active"); pageConversation(cid, true); }
+      catch (e) { toast(e.message, "bad"); }
+    });
     if (rel) rel.addEventListener("click", async () => {
-      await api(`/api/ops/conversations/${cid}/release`, { method: "POST" }); pageConversation(cid); });
+      try { await api(`/api/ops/conversations/${cid}/release`, { method: "POST" }); toast("Returned to AI agent"); pageConversation(cid, true); }
+      catch (e) { toast(e.message, "bad"); }
+    });
     $("#sendManual").addEventListener("click", async () => {
       const t = $("#manualText").value.trim(); if (!t) return;
-      try { await api(`/api/ops/conversations/${cid}/manual`, jsonOpts({ text: t }));
-        pageConversation(cid); }
-      catch (e) { alert(e.message); }
+      try {
+        await api(`/api/ops/conversations/${cid}/manual`, jsonOpts({ text: t }));
+        $("#manualText").value = "";
+        toast("Manual message sent");
+        pageConversation(cid, true);
+      } catch (e) { toast(e.message, "bad"); }
     });
-    // light auto-refresh
-    clearTimeout(window.__convTimer);
-    window.__convTimer = setTimeout(() => {
-      if (location.hash.includes(cid) && !conv.human_takeover) pageConversation(cid);
+    $("#manualText").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#sendManual").click(); });
+
+    clearTimeout(activeTimer);
+    activeTimer = setTimeout(() => {
+      if (location.hash.includes(cid) && (!document.activeElement || document.activeElement.id !== "manualText")) {
+        pageConversation(cid, true);
+      }
     }, 6000);
   }
 
   // ------------------------------------------------------------ analytics
-  function hbar(data, colors) {
+  function hbar(data) {
     const max = Math.max(1, ...data.map(d => d.v));
     return data.map(d => `
       <div class="barlabel">${esc(d.k)} <b style="float:right;color:var(--ink)">${fmt(d.v)}</b>
@@ -344,21 +469,25 @@
 
   async function pageAnalytics() {
     setActive("#/analytics");
+    showLoading("Analytics");
     const d = await api("/api/ops/analytics");
     const ov = d.overview;
-    const OUTCOME_COLORS = { reattempt: "#2e9e6b", address_update: "#3a8fd9",
-      prepaid: "#8e6fd9", rto: "#c84b4b", opt_out: "#555", no_reply: "#d97b2e",
-      close_politely: "#999", redirect: "#bbb", no_promise: "#7a5a25" };
-
-    const reasons = Object.entries(d.by_reason).map(([r, outs]) => ({
-      k: r, outs }));
+    const OUTCOME_COLORS = {
+      reattempt: "#2e9e6b", address_update: "#3a8fd9", prepaid: "#8e6fd9",
+      rto: "#c84b4b", opt_out: "#555", no_reply: "#d97b2e",
+      close_politely: "#999", redirect: "#bbb", no_promise: "#7a5a25"
+    };
+    const reasons = Object.entries(d.by_reason).map(([r, outs]) => ({ k: r, outs }));
     const langs = Object.entries(d.by_language);
     const trend = Object.entries(d.trend);
 
     main.innerHTML = `
-      <h1>Analytics</h1>
+      <div class="page-hdr">
+        <h1>Analytics</h1>
+        <span class="live-pill">Response rate: ${d.response_rate_pct}%</span>
+      </div>
       <div class="kpi-grid">
-        <div class="kpi"><div class="v">${ov.response_rate_pct}%</div><div class="l">Response rate</div></div>
+        <div class="kpi"><div class="v">${d.response_rate_pct}%</div><div class="l">Response rate</div></div>
         <div class="kpi"><div class="v">${ov.escalation_rate_pct}%</div><div class="l">Escalation rate</div></div>
         <div class="kpi"><div class="v">${ov.rescued_pct}%</div><div class="l">Rescued</div></div>
         <div class="kpi"><div class="v">$${ov.ai_cost_usd}</div><div class="l">AI cost (${ov.ai_calls} calls)</div></div>
@@ -367,14 +496,14 @@
 
       <div class="two-col" style="margin-top:14px;">
         <div class="card"><b>Outcomes by failure reason</b>
-          ${reasons.map(r => `<div style="margin-top:10px;"><b class="barlabel" style="font-size:.8rem;">${esc(r.k)}</b>
+          ${reasons.length ? reasons.map(r => `<div style="margin-top:10px;"><b class="barlabel" style="font-size:.8rem;">${esc(r.k)}</b>
             ${hbar(Object.entries(r.outs).map(([k, v]) => ({ k: k.replace("none", "(open)"), v, c: OUTCOME_COLORS[k] || "#999" })))}
-          </div>`).join("")}
+          </div>`).join("") : '<div class="empty-state">No failure breakdown yet.</div>'}
         </div>
         <div class="card"><b>Outcomes by language</b>
-          ${langs.map(([l, outs]) => `<div style="margin-top:10px;"><b class="barlabel" style="font-size:.8rem;">${esc(l)}</b>
+          ${langs.length ? langs.map(([l, outs]) => `<div style="margin-top:10px;"><b class="barlabel" style="font-size:.8rem;">${esc(l)}</b>
             ${hbar(Object.entries(outs).map(([k, v]) => ({ k: k.replace("none", "(open)"), v, c: OUTCOME_COLORS[k] || "#999" })))}
-          </div>`).join("")}
+          </div>`).join("") : '<div class="empty-state">No language breakdown yet.</div>'}
         </div>
       </div>
 
@@ -394,7 +523,7 @@
   }
 
   function trendSvg(trend) {
-    if (!trend.length) return '<text x="10" y="30" class="muted">No data yet.</text>';
+    if (!trend.length) return '<text x="10" y="30" class="muted">No trend data yet.</text>';
     const W = 640, H = 180, pad = 30;
     const max = Math.max(1, ...trend.map(([, d]) => Math.max(d.opened, d.resolved, d.rescued)));
     const step = (W - pad * 2) / Math.max(1, trend.length - 1);
@@ -421,8 +550,13 @@
   // --------------------------------------------------------------- brands
   async function pageBrands() {
     setActive("#/brands");
+    showLoading("Brand configuration");
     const d = await api("/api/ops/brands");
-    main.innerHTML = `<h1>Brand configuration</h1>
+    main.innerHTML = `
+      <div class="page-hdr">
+        <h1>Brand configuration</h1>
+        <span class="live-pill">${d.items.length} pilot brands</span>
+      </div>
       <div class="card table-wrap"><table class="data">
         <thead><tr><th>Brand</th><th>Tone</th><th>Languages</th><th>Allowed actions</th>
         <th>Reminder (min)</th><th>Escalate (min)</th><th></th></tr></thead>
@@ -430,30 +564,39 @@
           <td><b>${esc(b.name)}</b></td>
           <td><select class="b-tone">${["friendly", "formal", "concise"].map(t => `<option ${b.tone === t ? "selected" : ""}>${t}</option>`).join("")}</select></td>
           <td><input class="b-lang" value="${esc(b.languages)}" style="width:150px;"></td>
-          <td><input class="b-actions" value="${esc(b.allowed_actions)}" style="width:210px;"></td>
-          <td><input class="b-rem" type="number" min="1" value="${b.reminder_after_min}" style="width:70px;"></td>
-          <td><input class="b-esc" type="number" min="1" value="${b.escalate_after_min}" style="width:70px;"></td>
+          <td><input class="b-actions" value="${esc(b.allowed_actions)}" style="width:220px;"></td>
+          <td><input class="b-rem" type="number" min="1" value="${b.reminder_after_min}" style="width:72px;"></td>
+          <td><input class="b-esc" type="number" min="1" value="${b.escalate_after_min}" style="width:72px;"></td>
           <td><button class="btn small b-save">Save</button></td>
         </tr>`).join("")}</tbody></table></div>
       <p class="muted">Languages: comma list of en, hi, hinglish, ta. Allowed actions: comma list of
       reattempt, address, prepaid, rto, opt_out. Reminder/escalation timings apply to new conversations.</p>`;
     main.querySelectorAll(".b-save").forEach(btn => btn.addEventListener("click", async () => {
       const tr = btn.closest("tr");
-      await api("/api/ops/brands/" + tr.dataset.id, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      btn.disabled = true; btn.textContent = "Saving…";
+      try {
+        await api("/api/ops/brands/" + tr.dataset.id, jsonOpts({
           tone: $(".b-tone", tr).value,
           languages: $(".b-lang", tr).value,
           allowed_actions: $(".b-actions", tr).value,
           reminder_after_min: parseInt($(".b-rem", tr).value) || undefined,
           escalate_after_min: parseInt($(".b-esc", tr).value) || undefined,
-        }) });
-      btn.textContent = "Saved ✓"; setTimeout(() => btn.textContent = "Save", 1500);
+        }, "PUT"));
+        toast("Brand settings saved");
+        btn.textContent = "Saved ✓";
+      } catch (e) {
+        toast(e.message, "bad");
+        btn.textContent = "Error";
+      } finally {
+        btn.disabled = false;
+        setTimeout(() => { btn.textContent = "Save"; }, 1800);
+      }
     }));
   }
 
   // -------------------------------------------------------------- routing
   async function route() {
+    clearTimeout(activeTimer);
     const h = location.hash || "#/overview";
     const [path, qsStr] = h.split("?");
     const params = new URLSearchParams(qsStr || "");
@@ -466,13 +609,15 @@
       else { location.hash = "#/overview"; }
     } catch (e) {
       if (e.message !== "unauthenticated")
-        main.innerHTML = `<div class="card"><b>Error:</b> ${esc(e.message)}</div>`;
+        main.innerHTML = `<div class="card error-banner" style="display:block;"><b>Error:</b> ${esc(e.message)}</div>`;
     }
   }
   window.addEventListener("hashchange", route);
 
-  // boot: check auth by hitting overview
-  api("/api/ops/overview").then(() => showApp()).catch(() => {});
+  // boot: check auth cleanly without triggering a 401 console error
+  fetch("/api/ops/session").then(r => r.json()).then(s => {
+    if (s && s.authenticated) showApp(); else showLogin();
+  }).catch(() => showLogin());
 })();
 </script>
 </body>

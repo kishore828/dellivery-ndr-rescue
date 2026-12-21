@@ -1,31 +1,38 @@
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: ndr
-      POSTGRES_PASSWORD: ndr
-      POSTGRES_DB: ndr_rescue
+      POSTGRES_USER: ${POSTGRES_USER:-ndr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ndr_local_pg_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-ndr_rescue}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ndr"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ndr}"]
       interval: 3s
       timeout: 3s
       retries: 10
 
   api:
     build: .
+    restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://ndr:ndr@db:5432/ndr_rescue
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ndr}:${POSTGRES_PASSWORD:-ndr_local_pg_pass}@db:5432/${POSTGRES_DB:-ndr_rescue}
       TMS_BASE_URL: https://d2fx6o52qv8n2b.cloudfront.net
-      TMS_API_KEY: ""            # empty -> the app provisions its own sandbox tenant
-      APP_SECRET: change-me-in-real-deployments
-      ADMIN_PASSWORD: demo-admin
-      EVAL_ENABLED: "true"
-      LLM_PROVIDER: none
-      REMINDER_AFTER_MIN: "60"
-      ESCALATE_AFTER_MIN: "120"
-      POLL_INTERVAL_SEC: "45"
+      TMS_API_KEY: ${TMS_API_KEY:-}
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET in .env}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      EVAL_ENABLED: ${EVAL_ENABLED:-true}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      REMINDER_AFTER_MIN: ${REMINDER_AFTER_MIN:-60}
+      ESCALATE_AFTER_MIN: ${ESCALATE_AFTER_MIN:-120}
+      POLL_INTERVAL_SEC: ${POLL_INTERVAL_SEC:-45}
     depends_on:
       db:
         condition: service_healthy

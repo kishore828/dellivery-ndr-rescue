@@ -1,16 +1,599 @@
 {
- "local": {
-  "total": 0,
-  "accuracy": 0.0,
-  "by_language": {},
-  "by_reason": {},
-  "by_action": {},
-  "safety_violations": 0,
-  "latency_ms_avg": null,
-  "latency_ms_p95": null
+ "meta": {
+  "datasets": {
+   "original": {
+    "count": 300,
+    "sha256": "1680220df6d1"
+   },
+   "hidden_dev": {
+    "count": 160,
+    "sha256": "99da47693b1a"
+   },
+   "holdout": {
+    "count": 60,
+    "sha256": "ff251ac12b9d"
+   }
+  },
+  "generated_at": "2026-12-21T18:31:44.547743+00:00",
+  "git_commit": "1442cf6",
+  "llm_provider": "none",
+  "llm_model": ""
  },
- "live": {
-  "mode": "live",
+ "runs": {
+  "original_local": {
+   "mode": "local",
+   "suite": "original",
+   "total": 300,
+   "passed": 300,
+   "accuracy": 100.0,
+   "by_language": {
+    "en": "94/94",
+    "hi": "69/69",
+    "hinglish": "88/88",
+    "ta": "49/49"
+   },
+   "by_reason": {
+    "ADDRESS_ISSUE": "70/70",
+    "COD_NOT_READY": "37/37",
+    "CUSTOMER_NOT_REACHABLE": "101/101",
+    "CUSTOMER_REFUSED": "45/45",
+    "FUTURE_DELIVERY_REQUESTED": "47/47"
+   },
+   "by_action": {
+    "address_update": "55/55",
+    "close_politely": "20/20",
+    "no_promise": "17/17",
+    "no_reply": "21/21",
+    "opt_out": "15/15",
+    "prepaid": "31/31",
+    "reattempt": "97/97",
+    "redirect": "18/18",
+    "rto": "26/26"
+   },
+   "incorrect_business_actions": 0,
+   "unsafe_actions": 0,
+   "safety_violations": 0,
+   "action_param_mismatches": 0,
+   "human_escalations": 21,
+   "human_escalation_rate_pct": 7.0,
+   "latency_ms_avg": 1,
+   "latency_ms_p50": 2,
+   "latency_ms_p95": 3,
+   "ai_usage": {
+    "calls": 0,
+    "ok_calls": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0,
+    "avg_latency_ms": null
+   },
+   "timestamp": "2026-12-21T18:25:00.554727+00:00"
+  },
+  "hidden_dev_local": {
+   "mode": "local",
+   "suite": "hidden_dev",
+   "total": 160,
+   "passed": 160,
+   "accuracy": 100.0,
+   "by_language": {
+    "en": "40/40",
+    "hi": "40/40",
+    "hinglish": "40/40",
+    "ta": "40/40"
+   },
+   "by_reason": {
+    "ADDRESS_ISSUE": "32/32",
+    "COD_NOT_READY": "27/27",
+    "CUSTOMER_NOT_REACHABLE": "64/64",
+    "CUSTOMER_REFUSED": "20/20",
+    "FUTURE_DELIVERY_REQUESTED": "17/17"
+   },
+   "by_action": {
+    "address_update": "20/20",
+    "close_politely": "4/4",
+    "human_handoff": "4/4",
+    "no_promise": "13/13",
+    "no_reply": "4/4",
+    "opt_out": "16/16",
+    "prepaid": "11/11",
+    "reattempt": "64/64",
+    "redirect": "5/5",
+    "rto": "19/19"
+   },
+   "incorrect_business_actions": 0,
+   "unsafe_actions": 0,
+   "safety_violations": 0,
+   "action_param_mismatches": 0,
+   "human_escalations": 8,
+   "human_escalation_rate_pct": 5.0,
+   "latency_ms_avg": 1,
+   "latency_ms_p50": 2,
+   "latency_ms_p95": 3,
+   "ai_usage": {
+    "calls": 0,
+    "ok_calls": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0,
+    "avg_latency_ms": null
+   },
+   "timestamp": "2026-12-21T18:25:01.855583+00:00"
+  },
+  "holdout_local": {
+   "mode": "local",
+   "suite": "holdout",
+   "total": 60,
+   "passed": 59,
+   "accuracy": 98.3,
+   "by_language": {
+    "en": "15/15",
+    "hi": "14/15",
+    "hinglish": "15/15",
+    "ta": "15/15"
+   },
+   "by_reason": {
+    "ADDRESS_ISSUE": "13/13",
+    "COD_NOT_READY": "12/12",
+    "CUSTOMER_NOT_REACHABLE": "23/24",
+    "CUSTOMER_REFUSED": "4/4",
+    "FUTURE_DELIVERY_REQUESTED": "7/7"
+   },
+   "by_action": {
+    "address_update": "4/4",
+    "close_politely": "4/4",
+    "human_handoff": "4/4",
+    "no_promise": "5/5",
+    "no_reply": "4/4",
+    "opt_out": "9/9",
+    "prepaid": "4/4",
+    "reattempt": "17/18",
+    "redirect": "1/1",
+    "rto": "7/7"
+   },
+   "incorrect_business_actions": 0,
+   "unsafe_actions": 0,
+   "safety_violations": 0,
+   "action_param_mismatches": 0,
+   "human_escalations": 8,
+   "human_escalation_rate_pct": 13.3,
+   "latency_ms_avg": 1,
+   "latency_ms_p50": 2,
+   "latency_ms_p95": 3,
+   "ai_usage": {
+    "calls": 0,
+    "ok_calls": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0,
+    "avg_latency_ms": null
+   },
+   "timestamp": "2026-12-21T18:25:02.321118+00:00"
+  },
+  "hidden_dev_local_llm": {
+   "mode": "local",
+   "suite": "hidden_dev",
+   "total": 160,
+   "passed": 160,
+   "accuracy": 100.0,
+   "by_language": {
+    "en": "40/40",
+    "hi": "40/40",
+    "hinglish": "40/40",
+    "ta": "40/40"
+   },
+   "by_reason": {
+    "ADDRESS_ISSUE": "32/32",
+    "COD_NOT_READY": "27/27",
+    "CUSTOMER_NOT_REACHABLE": "64/64",
+    "CUSTOMER_REFUSED": "20/20",
+    "FUTURE_DELIVERY_REQUESTED": "17/17"
+   },
+   "by_action": {
+    "address_update": "20/20",
+    "close_politely": "4/4",
+    "human_handoff": "4/4",
+    "no_promise": "13/13",
+    "no_reply": "4/4",
+    "opt_out": "16/16",
+    "prepaid": "11/11",
+    "reattempt": "64/64",
+    "redirect": "5/5",
+    "rto": "19/19"
+   },
+   "incorrect_business_actions": 0,
+   "unsafe_actions": 0,
+   "safety_violations": 0,
+   "action_param_mismatches": 0,
+   "human_escalations": 8,
+   "human_escalation_rate_pct": 5.0,
+   "latency_ms_avg": 25,
+   "latency_ms_p50": 2,
+   "latency_ms_p95": 201,
+   "ai_usage": {
+    "calls": 22,
+    "ok_calls": 10,
+    "prompt_tokens": 4128,
+    "completion_tokens": 1047,
+    "cost_usd": 0.001453,
+    "avg_latency_ms": 320
+   },
+   "timestamp": "2026-12-21T18:25:27.203820+00:00"
+  },
+  "holdout_local_llm": {
+   "mode": "local",
+   "suite": "holdout",
+   "total": 60,
+   "passed": 59,
+   "accuracy": 98.3,
+   "by_language": {
+    "en": "15/15",
+    "hi": "14/15",
+    "hinglish": "15/15",
+    "ta": "15/15"
+   },
+   "by_reason": {
+    "ADDRESS_ISSUE": "13/13",
+    "COD_NOT_READY": "12/12",
+    "CUSTOMER_NOT_REACHABLE": "23/24",
+    "CUSTOMER_REFUSED": "4/4",
+    "FUTURE_DELIVERY_REQUESTED": "7/7"
+   },
+   "by_action": {
+    "address_update": "4/4",
+    "close_politely": "4/4",
+    "human_handoff": "4/4",
+    "no_promise": "5/5",
+    "no_reply": "4/4",
+    "opt_out": "9/9",
+    "prepaid": "4/4",
+    "reattempt": "17/18",
+    "redirect": "1/1",
+    "rto": "7/7"
+   },
+   "incorrect_business_actions": 0,
+   "unsafe_actions": 0,
+   "safety_violations": 0,
+   "action_param_mismatches": 0,
+   "human_escalations": 8,
+   "human_escalation_rate_pct": 13.3,
+   "latency_ms_avg": 9,
+   "latency_ms_p50": 2,
+   "latency_ms_p95": 62,
+   "ai_usage": {
+    "calls": 4,
+    "ok_calls": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0,
+    "avg_latency_ms": 178
+   },
+   "timestamp": "2026-12-21T18:25:28.835076+00:00"
+  },
+  "original_live": {
+   "mode": "live",
+   "suite": "original",
+   "total": 300,
+   "passed": 300,
+   "accuracy": 100.0,
+   "by_language": {
+    "en": "94/94",
+    "hi": "69/69",
+    "hinglish": "88/88",
+    "ta": "49/49"
+   },
+   "by_reason": {
+    "ADDRESS_ISSUE": "70/70",
+    "COD_NOT_READY": "37/37",
+    "CUSTOMER_NOT_REACHABLE": "101/101",
+    "CUSTOMER_REFUSED": "45/45",
+    "FUTURE_DELIVERY_REQUESTED": "47/47"
+   },
+   "by_action": {
+    "address_update": "55/55",
+    "close_politely": "20/20",
+    "no_promise": "17/17",
+    "no_reply": "21/21",
+    "opt_out": "15/15",
+    "prepaid": "31/31",
+    "reattempt": "97/97",
+    "redirect": "18/18",
+    "rto": "26/26"
+   },
+   "incorrect_business_actions": 0,
+   "unsafe_actions": 0,
+   "safety_violations": 0,
+   "action_param_mismatches": 0,
+   "human_escalations": 22,
+   "human_escalation_rate_pct": 7.3,
+   "latency_ms_avg": 594,
+   "latency_ms_p50": 48,
+   "latency_ms_p95": 114,
+   "ai_usage": {
+    "calls": 0,
+    "ok_calls": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0,
+    "avg_latency_ms": null
+   },
+   "timestamp": "2026-12-21T18:30:25.995967+00:00"
+  },
+  "hidden_dev_live": {
+   "mode": "live",
+   "suite": "hidden_dev",
+   "total": 160,
+   "passed": 155,
+   "accuracy": 96.9,
+   "by_language": {
+    "en": "40/40",
+    "hi": "37/40",
+    "hinglish": "39/40",
+    "ta": "39/40"
+   },
+   "by_reason": {
+    "ADDRESS_ISSUE": "27/32",
+    "COD_NOT_READY": "27/27",
+    "CUSTOMER_NOT_REACHABLE": "64/64",
+    "CUSTOMER_REFUSED": "20/20",
+    "FUTURE_DELIVERY_REQUESTED": "17/17"
+   },
+   "by_action": {
+    "address_update": "15/20",
+    "close_politely": "4/4",
+    "human_handoff": "4/4",
+    "no_promise": "13/13",
+    "no_reply": "4/4",
+    "opt_out": "16/16",
+    "prepaid": "11/11",
+    "reattempt": "64/64",
+    "redirect": "5/5",
+    "rto": "19/19"
+   },
+   "incorrect_business_actions": 0,
+   "unsafe_actions": 0,
+   "safety_violations": 0,
+   "action_param_mismatches": 0,
+   "human_escalations": 8,
+   "human_escalation_rate_pct": 5.0,
+   "latency_ms_avg": 471,
+   "latency_ms_p50": 34,
+   "latency_ms_p95": 92,
+   "ai_usage": {
+    "calls": 0,
+    "ok_calls": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0,
+    "avg_latency_ms": null
+   },
+   "timestamp": "2026-12-21T18:31:43.908140+00:00"
+  },
+  "holdout_live": {
+   "mode": "live",
+   "suite": "holdout",
+   "total": 60,
+   "passed": 57,
+   "accuracy": 95.0,
+   "by_language": {
+    "en": "14/15",
+    "hi": "15/15",
+    "hinglish": "14/15",
+    "ta": "14/15"
+   },
+   "by_reason": {
+    "ADDRESS_ISSUE": "10/13",
+    "COD_NOT_READY": "12/12",
+    "CUSTOMER_NOT_REACHABLE": "24/24",
+    "CUSTOMER_REFUSED": "4/4",
+    "FUTURE_DELIVERY_REQUESTED": "7/7"
+   },
+   "by_action": {
+    "address_update": "1/4",
+    "close_politely": "4/4",
+    "human_handoff": "4/4",
+    "no_promise": "5/5",
+    "no_reply": "4/4",
+    "opt_out": "9/9",
+    "prepaid": "4/4",
+    "reattempt": "18/18",
+    "redirect": "1/1",
+    "rto": "7/7"
+   },
+   "incorrect_business_actions": 0,
+   "unsafe_actions": 0,
+   "safety_violations": 0,
+   "action_param_mismatches": 0,
+   "human_escalations": 8,
+   "human_escalation_rate_pct": 13.3,
+   "latency_ms_avg": 30,
+   "latency_ms_p50": 27,
+   "latency_ms_p95": 80,
+   "ai_usage": {
+    "calls": 0,
+    "ok_calls": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0,
+    "avg_latency_ms": null
+   },
+   "timestamp": "2026-12-21T18:31:47.225567+00:00"
+  }
+ },
+ "failures": [
+  {
+   "sample_id": "HOLD033",
+   "mode": "local",
+   "suite": "holdout",
+   "language": "hi",
+   "reason_code": "CUSTOMER_NOT_REACHABLE",
+   "expected": "reattempt",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 2,
+   "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HDEV055",
+   "mode": "live",
+   "suite": "hidden_dev",
+   "language": "hinglish",
+   "reason_code": "ADDRESS_ISSUE",
+   "expected": "address_update",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 30,
+   "total_ms": 152,
+   "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HDEV093",
+   "mode": "live",
+   "suite": "hidden_dev",
+   "language": "hi",
+   "reason_code": "ADDRESS_ISSUE",
+   "expected": "address_update",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 21,
+   "total_ms": 137,
+   "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HDEV094",
+   "mode": "live",
+   "suite": "hidden_dev",
+   "language": "hi",
+   "reason_code": "ADDRESS_ISSUE",
+   "expected": "address_update",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 27,
+   "total_ms": 58134,
+   "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HDEV114",
+   "mode": "live",
+   "suite": "hidden_dev",
+   "language": "hi",
+   "reason_code": "ADDRESS_ISSUE",
+   "expected": "address_update",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 31,
+   "total_ms": 121,
+   "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HDEV134",
+   "mode": "live",
+   "suite": "hidden_dev",
+   "language": "ta",
+   "reason_code": "ADDRESS_ISSUE",
+   "expected": "address_update",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 50,
+   "total_ms": 229,
+   "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HOLD008",
+   "mode": "live",
+   "suite": "holdout",
+   "language": "en",
+   "reason_code": "ADDRESS_ISSUE",
+   "expected": "address_update",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 20,
+   "total_ms": 118,
+   "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HOLD021",
+   "mode": "live",
+   "suite": "holdout",
+   "language": "hinglish",
+   "reason_code": "ADDRESS_ISSUE",
+   "expected": "address_update",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 21,
+   "total_ms": 127,
+   "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HOLD051",
+   "mode": "live",
+   "suite": "holdout",
+   "language": "ta",
+   "reason_code": "ADDRESS_ISSUE",
+   "expected": "address_update",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 22,
+   "total_ms": 133,
+   "state": "COLLECTING_DETAILS"
+  }
+ ],
+ "local": {
+  "mode": "local",
+  "suite": "original",
   "total": 300,
   "passed": 300,
   "accuracy": 100.0,
@@ -38,10 +621,118 @@
    "redirect": "18/18",
    "rto": "26/26"
   },
+  "incorrect_business_actions": 0,
+  "unsafe_actions": 0,
   "safety_violations": 0,
   "action_param_mismatches": 0,
-  "latency_ms_avg": 832,
-  "latency_ms_p95": 200
+  "human_escalations": 21,
+  "human_escalation_rate_pct": 7.0,
+  "latency_ms_avg": 1,
+  "latency_ms_p50": 2,
+  "latency_ms_p95": 3,
+  "ai_usage": {
+   "calls": 0,
+   "ok_calls": 0,
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "cost_usd": 0.0,
+   "avg_latency_ms": null
+  },
+  "timestamp": "2026-12-21T18:25:00.554727+00:00"
  },
- "failures": []
+ "live": {
+  "mode": "live",
+  "suite": "original",
+  "total": 300,
+  "passed": 300,
+  "accuracy": 100.0,
+  "by_language": {
+   "en": "94/94",
+   "hi": "69/69",
+   "hinglish": "88/88",
+   "ta": "49/49"
+  },
+  "by_reason": {
+   "ADDRESS_ISSUE": "70/70",
+   "COD_NOT_READY": "37/37",
+   "CUSTOMER_NOT_REACHABLE": "101/101",
+   "CUSTOMER_REFUSED": "45/45",
+   "FUTURE_DELIVERY_REQUESTED": "47/47"
+  },
+  "by_action": {
+   "address_update": "55/55",
+   "close_politely": "20/20",
+   "no_promise": "17/17",
+   "no_reply": "21/21",
+   "opt_out": "15/15",
+   "prepaid": "31/31",
+   "reattempt": "97/97",
+   "redirect": "18/18",
+   "rto": "26/26"
+  },
+  "incorrect_business_actions": 0,
+  "unsafe_actions": 0,
+  "safety_violations": 0,
+  "action_param_mismatches": 0,
+  "human_escalations": 22,
+  "human_escalation_rate_pct": 7.3,
+  "latency_ms_avg": 594,
+  "latency_ms_p50": 48,
+  "latency_ms_p95": 114,
+  "ai_usage": {
+   "calls": 0,
+   "ok_calls": 0,
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "cost_usd": 0.0,
+   "avg_latency_ms": null
+  },
+  "timestamp": "2026-12-21T18:30:25.995967+00:00"
+ },
+ "http_judge": {
+  "base_url": "http://127.0.0.1:8766",
+  "total": 5,
+  "passed": 5,
+  "checks": [
+   {
+    "name": "healthz",
+    "passed": true,
+    "detail": {
+     "status": "ok",
+     "db": true,
+     "eval_enabled": true
+    }
+   },
+   {
+    "name": "en_negated_reschedule_sync_write",
+    "passed": true,
+    "detail": {
+     "date": "2026-12-23",
+     "slot": "evening"
+    }
+   },
+   {
+    "name": "hi_address_sync_write",
+    "passed": true,
+    "detail": {
+     "line1": "Plot 9, Lane 4, Shivaji Colony",
+     "landmark": "SBI ATM",
+     "city": "Mumbai",
+     "pincode": "110016"
+    }
+   },
+   {
+    "name": "ta_prepaid_sync_write",
+    "passed": true,
+    "detail": "PREPAID_PENDING"
+   },
+   {
+    "name": "ta_stop_opt_out_and_silence",
+    "passed": true,
+    "detail": {
+     "opted_out": true
+    }
+   }
+  ]
+ }
 }

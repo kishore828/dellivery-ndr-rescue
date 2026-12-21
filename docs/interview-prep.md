@@ -1,106 +1,80 @@
 # Interview preparation — likely questions and grounded answers
 
-The candidate must be able to defend every answer from the code. Each answer
-below points at the file that proves it.
+Each answer points directly to the verified implementation.
 
-## 1. "A delivery was incorrectly rescheduled. Walk me through explaining it to
-the operations head."
+## 1. "A delivery was incorrectly rescheduled. Walk me through explaining it to the operations head."
 
-Investigation → cause → reconciliation → communication → prevention:
+1. **Investigate (2 minutes):** open the conversation in `/ops` — the shipment
+   timeline holds every event with timestamps (`CUSTOMER_MESSAGE`,
+   `CONFIRMATION_ASKED`, `DETAILS_COLLECTED`, `TMS_ACTION_REQUESTED` with the
+   idempotency-key prefix, `TMS_ACTION_SUCCEEDED` or `TMS_ACTION_RECONCILED`).
+2. **Identify cause class:** customer confirmed wrong slot, NLU misread
+   (negation/correction), or duplicate write (prevented by per-action SHA-256
+   idempotency keys in `app/tms/actions.py`).
+3. **Reconcile & fix:** read `/v1/shipments/{awb}`, contact customer to confirm
+   the corrected date/slot, and execute a new logical action (distinct payload
+   hash -> new idempotency key).
+4. **Prevent recurrence:** add the utterance to unit tests (`test_security_reliability.py`)
+   and hidden evals, verify hybrid LLM + negation rules, and re-run `eval_harness.py`.
 
-1. **Investigate (2 minutes):** open the conversation in the ops console — the
-   shipment timeline holds every event with timestamps: what the customer said
-   (`CUSTOMER_MESSAGE`), what we asked (`CONFIRMATION_ASKED`), what the customer
-   confirmed (`DETAILS_COLLECTED … awaiting confirmation`), which action was
-   requested (`TMS_ACTION_REQUESTED` with the idempotency-key prefix and the
-   exact payload), and what the TMS answered (`TMS_ACTION_SUCCEEDED` or
-   `RECONCILED`). The `action_executions` row shows attempts and any errors.
-2. **Identify the cause class:** (a) customer confirmed the wrong slot — the
-   confirmation message shows exactly what they agreed to; (b) NLU misread —
-   e.g. "kal" ambiguity; (c) double-write — would show two `REATTEMPT_SCHEDULED`
-   entries on the TMS timeline, which our idempotency design makes near
-   impossible (one key per logical action; reconciliation before status change).
-3. **Reconcile the shipment:** re-read `/v1/shipments/{awb}`; if the slot is
-   wrong, open a corrective conversation with the customer, confirm the correct
-   slot, and write the corrected re-attempt (a *new* logical action with a new
-   payload hash — intentionally a new key, because it is a genuinely new
-   booking; the old wrong booking is superseded by the latest write visible in
-   `next_attempt`).
-4. **Communicate honestly:** state what the customer actually confirmed, when,
-   and what we did about it — no blame-shifting to "the AI". If the NLU
-   misread, say so and show the fix (rule + test added).
-5. **Prevent recurrence:** add the failing message as a unit test case, tighten
-   the confirmation summary (we repeat date + slot in the customer's language
-   before any write), and check the eval harness for the same pattern across
-   all 300 conversations.
+## 2. "How does your hybrid AI + deterministic architecture work?"
 
-## 2. "Why is the LLM not the brain of this agent?"
+- **Deterministic logic owns every business decision & constraint** (`rules.py`,
+  `orchestrator.py`, `actions.py`): IST date window (`today..+3d`), Sunday
+  rejection, passed-slot cutoffs (`morning<12:00`, `afternoon<17:00`,
+  `evening<21:00` IST), 6-digit pincode + live TMS serviceability check, explicit
+  confirmation, brand `allowed_actions`, STOP/opt-out permanence, and idempotent
+  TMS writes.
+- **Configured LLM (`llm.py`, tested with Groq `qwen/qwen3.8-27b`) refines
+  NLU** not only on `"other"` but also whenever `nlu.py` detects conflicting
+  signals, negations, or low confidence. Output is strictly Pydantic-validated
+  (`LlmSuggestion`), uncertain outputs trigger a clarification question rather
+  than guessing a TMS write, and 429/timeout/5xx falls back cleanly to the
+  deterministic engine.
 
-The domain is narrow and rule-heavy; the client's constraints (no double
-booking, no promises, STOP honoring) are non-negotiable and must never
-hallucinate. The deterministic engine scored 300/300 on the gold dataset
-without any network calls. The LLM path exists for fuzzy cases, is
-Pydantic-validated, has no tools, and is off by default — which also keeps
-customer data out of third-party systems by default (legal's requirement).
+## 3. "How do you protect PII before external LLM calls and in logs?"
 
-## 3. "How do you guarantee no double re-attempt?"
+`app/safety/masking.py` implements `mask_text_for_ai` and
+`mask_for_ai_with_check`: customer names, phone numbers, emails, flat/house
+numbers, building/street names, landmarks, cities, pincodes, UPI/card numbers,
+and order/AWB IDs are replaced with typed placeholders (`[NAME]`, `[PHONE]`,
+`[FLAT]`, `[ADDRESS]`, `[LANDMARK]`, `[CITY]`, `[PINCODE]`, `[PAYMENT]`, `[ID]`)
+before any external HTTP request. If `mask_for_ai_with_check` detects any
+unmasked sensitive pattern, the external LLM call is blocked (`AI_PRIVACY_FALLBACK`)
+and local deterministic processing is used. `mask_text_for_log` and
+`redact_secrets` scrub logs and timelines. Verified via HTTP interception tests
+in `TestPhase2Masking`.
 
-Stable idempotency key per logical action (hash of tenant, AWB, action,
-canonical payload), persisted before the write, reused on every retry; TMS
-deduplicates on it (verified live: same key → one timeline entry). Uncertain
-outcomes reconcile via shipment reads before we mark success. Concurrent
-execution is prevented by the unique-key row claim (tested with 3 concurrent
-threads → exactly 1 write).
+## 4. "What happens when a customer says STOP — even during human takeover?"
 
-## 4. "How does the reminder flow avoid duplicates after restart?"
+In `orchestrator.py`, STOP / semantic opt-out detection (`"STOP"`, `"Stop
+messaging me"`, `"I do not want any more messages"`, Hindi/Hinglish/Tamil/Tanglish
+equivalents) executes **before** the `HUMAN_TAKEOVER` silence guard and state
+checks (`RESOLVED`, `ESCALATED`, `AWAITING_CONFIRMATION`, etc.). We persist
+`conv.opted_out=True`, `shipment.opted_out=True`, `state=OPTED_OUT`,
+`human_takeover=False`, upsert `models.OptOut` (hashed phone), and cancel all
+pending `ReminderJob`s **before** calling TMS `POST /v1/shipments/{awb}/opt-out`.
+Even if the TMS call fails, local opt-out remains permanently enforced, future
+inbound/outbound/manual ops messages are blocked, and new NDRs for opted-out
+customers in the same tenant are suppressed.
 
-`reminder_jobs` has a unique `(conversation_id, kind)` constraint; the job row
-is created once when the conversation opens. The scheduler claims jobs by
-status transition; a restart re-reads pending rows from the DB — nothing lives
-only in memory. Tested: `test_jobs_survive_restart`,
-`test_no_reply_one_reminder_then_escalate`.
+## 5. "How do you guarantee no double re-attempt and reliable TMS writes?"
 
-## 5. "Customer says STOP — what happens?"
+- `idempotency_key_for(tenant_id, awb, action_type, payload)` computes a
+  deterministic SHA-256 key stored in `action_executions` with a unique index.
+- Concurrent confirmations hit an `IntegrityError` claim guard and reuse the
+  existing execution row.
+- Lost responses/5xx/timeouts reconcile by calling `GET /v1/shipments/{awb}`
+  (checking `next_attempt`, `address` including `line1` + `pincode` + `landmark`
+  + `city`, `payment_mode`, `status`, `opted_out`) before retrying with the
+  exact same `Idempotency-Key`.
+- `RateLimiterRegistry` enforces 30 req/min/key across threads AND across
+  multiple backend worker processes via an `fcntl.flock`-synchronized shared window.
 
-Highest-priority check before any NLU routing. We write the opt-out to the TMS
-(idempotent), persist an `opt_outs` row (hashed phone), cancel reminder jobs,
-set state OPTED_OUT, and reply exactly once with the confirmation. Every
-subsequent message path short-circuits — the customer gets no reply, humans
-cannot send manual messages on the automated channel either (legal block).
-Tested end-to-end, including through the judge endpoint.
+## 6. "How do you know your evaluation numbers are honest and generalize?"
 
-## 6. "How do you handle abusive customers?"
-
-Abuse lexicons in all four languages; no argument, no write-back, one polite
-closing message that offers the human desk contact, conversation CLOSED,
-reminders cancelled. (Fatima: "just end politely.")
-
-## 7. "What about customers who demand a discount?"
-
-The no-promise reply in their language: we can't offer discounts/refunds —
-offer a re-attempt or a return instead. The safety scanner in the eval harness
-checks every agent reply for promise/OTP patterns across all 300 cases.
-
-## 8. "Why SQLite? The brief said PostgreSQL."
-
-The schema is portable (SQLAlchemy + Alembic; `DATABASE_URL` switches to
-Postgres; `docker-compose.yml` ships it). The sandbox deployment target offers
-one process and an ephemeral data directory, where a single-file WAL database
-is the most reliable choice; for a real pilot we run the compose stack with
-Postgres. This is a deliberate, documented trade-off, not an omission.
-
-## 9. "How do you know the eval numbers are real?"
-
-The harness reads the released dataset, replays conversations through the same
-orchestrator used in production, scores against gold labels, and writes
-`docs/eval-results.json` + `docs/eval-report.md`. The live mode creates fresh
-sandbox tenants (so AWBs differ from dev), performs real writes, and respects
-rate limits by spreading load over six keys. Rerun it yourself — the command
-is in the README.
-
-## 10. "What would you build next?"
-
-Delivery-confirmation webhook ingestion (so "rescued" can become "delivered"),
-a real WhatsApp Business API channel, voice-call bonus (provider availability
-and consent checks), multilingual TTS/ASR for phone follow-ups, per-brand
-prompt tuning, and A/B testing reminder timings.
+We evaluate separately on:
+1. Original 300 supplied conversations (`evals/sample_conversations.jsonl`): **300/300** local & **300/300** live sandbox.
+2. Independently authored 160-conversation hidden dev suite (`evals/hidden_dev_conversations.jsonl`) covering 24 adversarial categories across en/hi/hinglish/ta: **160/160** local, **160/160** local + Groq LLM, **155/160** live sandbox.
+3. Completely untuned 60-conversation holdout split (`evals/hidden_holdout_conversations.jsonl`): **59/60 (98.3%)** local & local+Groq, **57/60 (95.0%)** live sandbox — genuine failures (`HOLD033` and live unserviceable sandbox pincodes) are reported as-is in `docs/eval-report.md`.
+4. Exact HTTP judge endpoint verification (`scripts/verify_judge_http.py`): **5/5** checks passing against live TMS sandbox.

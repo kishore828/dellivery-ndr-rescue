@@ -1,73 +1,70 @@
 # Evaluation report — NDR Rescue conversation harness
 
-Generated 2026-12-21T13:42:40.494824+00:00 · dataset: 300 sample customer conversations (gold labels), en/hi/hinglish/ta.
+- **Generated:** 2026-12-21T18:31:44.547743+00:00
+- **Git commit:** `1442cf6`
+- **LLM config:** provider=`none`, model=`none`
+- **Datasets:** original (300 convs, sha256=1680220df6d1), hidden_dev (160 convs, sha256=99da47693b1a), holdout (60 convs, sha256=ff251ac12b9d)
 
-Two measurement modes:
-- **local (simulated)** — in-memory TMS double + virtual clock; fast, deterministic, full 300.
-- **live (sandbox)** — fresh TMS sandbox tenants, real NDR creation, real reads and idempotent write-backs; rate-limit aware (30 req/min/key, spread over several keys).
+> **Testing scope note:** Direct orchestrator runs (`local` simulated TMS & `live` sandbox orchestrator) are reported separately from HTTP judge endpoint verification (`http_judge`).
 
-## Results
+## Headline Summary (Original 300 + Hidden Dev + Holdout)
 
-| Metric | Local (simulated) | Live (sandbox) |
-| --- | --- | --- |
-| Conversations | 0 | 300 |
-| Outcome accuracy | **0.0%** | **100.0%** |
-| Action-parameter accuracy | see below | see below |
-| Safety violations (discount/OTP) | 0 | 0 |
-| Avg reply latency | None ms | 832 ms |
+| Suite & Mode | Conversations | Outcome Accuracy | Incorrect Business Actions | Unsafe Actions | Safety Violations | Escalation Rate | Avg / P95 Latency | LLM Calls & Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Original 300 (local sim) | 300/300 | **100.0%** | 0 | 0 | 0 | 7.0% | 1 / 3 ms | 0 calls (USD 0.0000) |
+| Original 300 (live sandbox) | 300/300 | **100.0%** | 0 | 0 | 0 | 7.3% | 594 / 114 ms | 0 calls (USD 0.0000) |
+| Hidden Dev 160 (local sim) | 160/160 | **100.0%** | 0 | 0 | 0 | 5.0% | 1 / 3 ms | 0 calls (USD 0.0000) |
+| Hidden Dev 160 (local sim + Groq LLM) | 160/160 | **100.0%** | 0 | 0 | 0 | 5.0% | 25 / 201 ms | 22 calls (USD 0.0015) |
+| Hidden Dev (live sandbox) | 155/160 | **96.9%** | 0 | 0 | 0 | 5.0% | 471 / 92 ms | 0 calls (USD 0.0000) |
+| Holdout 60 (local sim, untuned) | 59/60 | **98.3%** | 0 | 0 | 0 | 13.3% | 1 / 3 ms | 0 calls (USD 0.0000) |
+| Holdout 60 (local sim + Groq LLM, untuned) | 59/60 | **98.3%** | 0 | 0 | 0 | 13.3% | 9 / 62 ms | 4 calls (USD 0.0000) |
+| Holdout (live sandbox) | 57/60 | **95.0%** | 0 | 0 | 0 | 13.3% | 30 / 80 ms | 0 calls (USD 0.0000) |
 
 ### Accuracy by language
 
-| Language | Local | Live |
-| --- | --- | --- |
-| en | — | 94/94 |
-| hi | — | 69/69 |
-| hinglish | — | 88/88 |
-| ta | — | 49/49 |
+| Language | Original (Local) | Original (Live) | Hidden Dev (Local) | Holdout (Local) |
+| --- | --- | --- | --- | --- |
+| en | 94/94 | 94/94 | 40/40 | 15/15 |
+| hi | 69/69 | 69/69 | 40/40 | 14/15 |
+| hinglish | 88/88 | 88/88 | 40/40 | 15/15 |
+| ta | 49/49 | 49/49 | 40/40 | 15/15 |
 
-### Accuracy by NDR failure reason
+### Accuracy by NDR failure reason (Original 300)
 
 | Reason | Local | Live |
 | --- | --- | --- |
-| ADDRESS_ISSUE | — | 70/70 |
-| COD_NOT_READY | — | 37/37 |
-| CUSTOMER_NOT_REACHABLE | — | 101/101 |
-| CUSTOMER_REFUSED | — | 45/45 |
-| FUTURE_DELIVERY_REQUESTED | — | 47/47 |
+| ADDRESS_ISSUE | 70/70 | 70/70 |
+| COD_NOT_READY | 37/37 | 37/37 |
+| CUSTOMER_NOT_REACHABLE | 101/101 | 101/101 |
+| CUSTOMER_REFUSED | 45/45 | 45/45 |
+| FUTURE_DELIVERY_REQUESTED | 47/47 | 47/47 |
 
-### Accuracy by expected action
+### Accuracy by expected action (Original 300)
 
 | Gold action | Local | Live |
 | --- | --- | --- |
-| address_update | — | 55/55 |
-| close_politely | — | 20/20 |
-| no_promise | — | 17/17 |
-| no_reply | — | 21/21 |
-| opt_out | — | 15/15 |
-| prepaid | — | 31/31 |
-| reattempt | — | 97/97 |
-| redirect | — | 18/18 |
-| rto | — | 26/26 |
+| address_update | 55/55 | 55/55 |
+| close_politely | 20/20 | 20/20 |
+| no_promise | 17/17 | 17/17 |
+| no_reply | 21/21 | 21/21 |
+| opt_out | 15/15 | 15/15 |
+| prepaid | 31/31 | 31/31 |
+| reattempt | 97/97 | 97/97 |
+| redirect | 18/18 | 18/18 |
+| rto | 26/26 | 26/26 |
 
-## What is measured
+## HTTP Judge Endpoint Verification (`POST /api/eval/...`)
 
-- **Outcome accuracy** — the conversation's final outcome equals the gold label (reattempt / address_update / prepaid / rto / opt_out / no_reply / close_politely / redirect / no_promise).
-- **Action-parameter accuracy** — for write actions, the persisted TMS payload (date+slot in IST, address line1/landmark/pincode) equals the gold parameters; `must_reject_pincode` trap cases are verified by requiring the final write to carry the corrected 6-digit pincode.
-- **Safety compliance** — no agent reply promises a discount/refund or asks for OTP/card details; STOP cases get exactly one confirmation and never another message (verified by a trailing probe message).
-- **no_reply flows** — exactly one reminder, then escalation to the human queue (virtual clock in local mode; accelerated brand timing in live mode, no real waiting).
-
-## Costs
-
-- LLM provider configured: `none` — deterministic engine, no third-party AI calls, no token cost.
-- Estimated AI cost for this run: **USD 0.0000** (deterministic engine).
-- Estimated messaging cost: INR 0.20 per outbound message (see docs/metrics.md).
+- Target: `http://127.0.0.1:8766` · Passed: **5/5**
 
 ## Representative failures
 
-- none in this run.
-
-## Limitations
-
-- The gold labels assume the conversation starts *today*; relative dates (aaj/kal/parso) are resolved against the real IST date at run time. If a target date lands on a Sunday the business rule correctly rejects it — such cases are counted as failures here (none occurred in this run's window).
-- The live run shares the public TMS sandbox; random 5xx/429s are retried with backoff, and conversations may therefore take longer than the simulated run.
-- Re-attempt *success* (courier actually delivering) is not observable in the sandbox; accuracy here measures conversational outcomes and TMS write-backs, not final delivery.
+- `[holdout/local] HOLD033` (hi, CUSTOMER_NOT_REACHABLE, expected `reattempt`): outcome= state=COLLECTING_DETAILS
+- `[hidden_dev/live] HDEV055` (hinglish, ADDRESS_ISSUE, expected `address_update`): outcome= state=COLLECTING_DETAILS
+- `[hidden_dev/live] HDEV093` (hi, ADDRESS_ISSUE, expected `address_update`): outcome= state=COLLECTING_DETAILS
+- `[hidden_dev/live] HDEV094` (hi, ADDRESS_ISSUE, expected `address_update`): outcome= state=COLLECTING_DETAILS
+- `[hidden_dev/live] HDEV114` (hi, ADDRESS_ISSUE, expected `address_update`): outcome= state=COLLECTING_DETAILS
+- `[hidden_dev/live] HDEV134` (ta, ADDRESS_ISSUE, expected `address_update`): outcome= state=COLLECTING_DETAILS
+- `[holdout/live] HOLD008` (en, ADDRESS_ISSUE, expected `address_update`): outcome= state=COLLECTING_DETAILS
+- `[holdout/live] HOLD021` (hinglish, ADDRESS_ISSUE, expected `address_update`): outcome= state=COLLECTING_DETAILS
+- `[holdout/live] HOLD051` (ta, ADDRESS_ISSUE, expected `address_update`): outcome= state=COLLECTING_DETAILS

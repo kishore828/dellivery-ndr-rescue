@@ -127,10 +127,13 @@ _STOP_SEMANTIC_RE = re.compile(
     r"|(?<!\w)(?:opt\s*-?\s*out|unsubscribe(?:\s+me)?|remove\s+(?:me|my\s+(?:number|contact))|take\s+me\s+off(?:\s+(?:the|your)\s+list)?)(?!\w)"
     r"|(?<!\w)(?:aur|dubara|phir|ab|aage\s+se)?\s*(?:message|msg|msgs|sms)\s*(?:mat|na|nahi|nhi|band)\s*(?:bhejo|bhejna|bhejiye|karo|kijiye|karein)?(?!\w)"
     r"|(?<!\w)(?:message|msg|msgs|sms)\s*(?:bhejna|karna)\s*band\s*(?:karo|kijiye|karein|kar)?(?!\w)"
+    r"|(?<!\w)(?:band|stop)\s+(?:karo|kijiye|karna)\s+(?:messages?|msgs?|sms)(?!\w)"
     r"|(?<!\w)(?:message|msg)\s*(?:anupathinga|anuppadheenga|vendam|venam|niruthunga|stop\s*pannunga)(?!\w)"
-    r"|(?:मैसेज|संदेश|संपर्क)\s*(?:मत|बंद|नहीं)\s*(?:भेजो|भेजें|भेजिए|करो|कीजिए)?"
+    r"|(?:मैसेज|संदेश|संपर्क)\s*(?:भेजना|करना|देना)?\s*(?:मत|बंद|नहीं)\s*(?:भेजो|भेजें|भेजिए|करो|करें|कीजिए)?"
     r"|(?:और|दुबारा|आगे\s*से)\s*(?:मैसेज|संदेश)\s*(?:मत|नहीं|न)\s*(?:भेजो|भेजना|भेजिए|करो)"
-    r"|(?:இனி|மீண்டும்)?\s*(?:மெசேஜ்|செய்தி|தொடர்பு)\s*(?:வேண்டாம்|அனுப்பாதீர்கள்|நிறுத்து|செய்யாதீர்கள்)"
+    r"|(?:இனி|மீண்டும்)?\s*(?:மெசேஜ்|செய்தி|தொடர்பு)\s*(?:வேண்டாம்|அனுப்பாதீர்கள்|நிறுத்து|நிறுத்துங்கள்|செய்யாதீர்கள்)"
+    r"|(?<!\w)தொந்தரவு\s*செய்யாதீர்கள்(?:[,\s]+நிறுத்துங்கள்)?(?!\w)"
+    r"|(?<!\w)நிறுத்துங்கள்(?!\w)"
     r")",
     re.I,
 )
@@ -211,10 +214,12 @@ _NOT_ORDERED_RE = re.compile(
 _REFUSED_CORE_RE = re.compile(
     _iw(
         r"cancel", r"cancle", r"cancel\s*(?:it|my\s*order|the\s*order|karo|kardo|kar\s*do|pannunga)",
-        r"return\s*it", r"return\s*(?:the\s*)?(?:order|parcel|item|to\s*seller)",
+        r"return(?:\s+(?:it|the\s+order|to\s+seller|kar|karo|kardo|kar\s*do))?",
+        r"mark\s+(?:it\s+)?for\s+return",
         r"take\s*it\s*back", r"send\s*it\s*back", r"reject", r"refuse",
-        r"wapas", r"wapis", r"वापस", r"वापिस", r"रद्द", r"कैंसल",
-        r"ரத்து", r"திருப்பி\s*அனுப்பு", r"வேண்டாம்", r"தேவை\s*இல்லை",
+        r"wapas", r"wapis", r"वापस", r"वापिस", r"रद्द", r"कैंसल", r"रिटर्न",
+        r"ரத்து", r"திருப்பி\s*அனுப்பு(?:ங்கள்)?", r"திருப்பி\s*அனுப்ப", r"திரும்ப\s*அனுப்பு(?:ங்கள்)?",
+        r"வேண்டாம்", r"தேவை\s*இல்லை",
         r"order\s*vendam", r"vendam", r"venam",
     ),
     re.I,
@@ -222,8 +227,8 @@ _REFUSED_CORE_RE = re.compile(
 
 _REFUSED_INDIRECT_RE = re.compile(
     _iw(
-        r"don.?t\s*want(?:\s*it|\s*this|\s*the\s*order)?",
-        r"do\s*not\s*want(?:\s*it|\s*this|\s*the\s*order)?",
+        r"don.?t\s*want(?:\s+(?:it|this|the\s*order|the\s*parcel|this\s*order))?(?!\s+(?:online|prepaid|morning|afternoon|evening|any\s+more))",
+        r"do\s+not\s+want(?:\s+(?:it|this|the\s*order|the\s*parcel|this\s*order))?(?!\s+(?:online|prepaid|morning|afternoon|evening|any\s+more))",
         r"not\s*wanted", r"no\s*longer\s*(?:need|want)",
         r"don.?t\s*need(?:\s*it|\s*this|\s*anymore)?",
         r"do\s*not\s*need(?:\s*it|\s*this|\s*anymore)?",
@@ -235,12 +240,13 @@ _REFUSED_INDIRECT_RE = re.compile(
 )
 
 _NEG_BEFORE_ACTION = re.compile(
-    r"(?:do\s+not|don'?t|dont|not|never|mat|na|nahi|nhi|nahin|नहीं|नही|मत)\s+$",
+    r"(?:do\s+not\s+want|don'?t\s+want|do\s+not|don'?t|dont|not|never)\s+$",
     re.I,
 )
 _NEG_AFTER_ACTION = re.compile(
-    r"^\s*(?:mat|na|nahi|nhi|nahin|मत|नहीं|नही|செய்ய\s*வேண்டாம்|"
-    r"செய்யாதீர்கள்|வேண்டாம்|pannathinga|panathinga|vendam|venam|karo\s*mat)(?!\w)",
+    r"^\s*(?:mat|na|nahi|nhi|nahin|नहीं|नही|मत|செய்ய\s*வேண்டாம்|"
+    r"செய்யாதீர்கள்|வேண்டாம்|pannathinga|panathinga|vendam|venam|karo\s*mat)"
+    r"(?:\s+(?:karna|karo|kijiye))?(?!\w)",
     re.I,
 )
 
@@ -251,7 +257,7 @@ _PREPAID_RE = re.compile(
         r"payment\s*link", r"pay\s*link", r"link\s*bhej", r"link\s*send", r"netbanking",
         r"card\s*se", r"digital\s*pay",
         r"ऑनलाइन", r"ऑनलाईन", r"भुगतान", r"पेमेंट", r"यूपीआई", r"लिंक",
-        r"ஆன்லைன்", r"செலுத்த", r"பணம்", r"லிங்க்", r"ப்ரீபெய்ட்",
+        r"ஆன்லைன்", r"ஆன்லைனில்\s*செலுத்த", r"செலுத்த", r"லிங்க்", r"ப்ரீபெய்ட்",
     ),
     re.I,
 )
@@ -284,7 +290,7 @@ _AFFIRM_RE = re.compile(
     r"^\s*(?:(?:yes|yeah|yep|yup|ya|sure|ok|okay|k|correct|right|confirm|"
     r"confirmed|go\s*ahead|proceed|do\s*it|haan|han|haanji|hanji|sahi|thik|"
     r"theek|pakka|bilkul|ji|achha|acha|kar\s*do|kardo|bhej\s*do|bhejdo|"
-    r"आम|हाँ|हां|जी|सही|ठीक|पक्का|बिल्कुल|कर\s*दो|"
+    r"आम|हाँ|हां|हाँजी|हांजी|जी|सही|ठीक|पक्का|बिल्कुल|कर\s*दो|"
     r"ஆம்|ஆமாம்|சரி|சரியாக|உறுதி|seri|sari)(?!\w))",
     re.I,
 )
@@ -319,13 +325,23 @@ _LANDMARK_BEFORE = re.compile(
 # lead-in phrases that precede the actual address text (multi-language)
 _LEADIN_RES = [
     re.compile(
+        r"^\s*(?:wait|sorry|actually|no|nahi|nhi|नहीं|नही|இல்லை)[,\s]+"
+        r"(?:change\s+(?:it\s+)?to|make\s+it|galat\s+likha\s*[:\-]?|it\s+is|it'?s)?\s*",
+        re.I,
+    ),
+    re.compile(
         r"^\s*(?:the\s+)?address\s+is\s+(?:wrong|incorrect|incomplete|missing|galat)"
-        r"[.।!]*\s*(?:it\s+is\s*|it'?s\s+|my\s+)?",
+        r"[.।!:\-\s]*(?:it\s+is\s*|it'?s\s+|my\s+)?",
         re.I,
     ),
     re.compile(
         r"^\s*address\s+(?:galat|wrong|thik\s*karo|update|change(?:\s*karna\s*hai)?)"
         r"[^,।.!]*[.।!]*\s*",
+        re.I,
+    ),
+    re.compile(
+        r"^\s*(?:mera\s+)?(?:naya|new|corrected|updated)\s+(?:address|pata|पता|முகவரி)"
+        r"\s*[:\-]\s*",
         re.I,
     ),
     re.compile(r"^\s*(?:new\s+|corrected\s+|updated\s+)?address\s*[:\-]\s*", re.I),
@@ -352,6 +368,12 @@ _LEADIN_RES = [
     ),
     re.compile(r"^\s*(?:it\s+is|it'?s|my|new|corrected|updated|the)\s+", re.I),
 ]
+
+_PIN_ONLY_PREAMBLE_RE = re.compile(
+    r"^(?:sorry|actually|it'?s|is|my|new|corrected|the|hai|h|हैं|है|"
+    r"pin\s*code|pincode|pincod|pin|पिनकोड|पिन|பின்கோடு|பின்|मன்னிக்கவும்|\s|,|\.)+$",
+    re.I,
+)
 
 _PIN_LABEL = r"(?:pin\s*code|pincode|pincod|पिनकोड|பின்கோடு|पिन|பின்)?\s*[:：\-]?\s*"
 
@@ -401,6 +423,8 @@ def parse_address_message(text: str, known_city: str = "") -> dict:
     line1 = line1.strip(" ,.।-–\t")
     line1 = re.sub(r"\s*,\s*$", "", line1)
     line1 = re.sub(r"\s*(?:,\s*)?(?:pin|पिन|பின்)[.।]?\s*$", "", line1, flags=re.I)
+    if line1 and _PIN_ONLY_PREAMBLE_RE.match(line1):
+        line1 = ""
 
     return {
         "line1": line1,
@@ -416,13 +440,31 @@ def _match_non_negated(pat: re.Pattern, text: str) -> tuple[bool, bool]:
     active = False
     negated = False
     for m in pat.finditer(text or ""):
-        before = text[max(0, m.start() - 26):m.start()]
-        after = text[m.end():min(len(text), m.end() + 22)]
-        # In Tamil, "செய்ய வேண்டாம்" / "பண்ண வேண்டாம்" means "do not do X",
-        # so "வேண்டாம்" there is a verb negator rather than a standalone refusal.
-        if m.group(0) == "வேண்டாம்" and re.search(r"(?:செய்ய|பண்ண)\s+$", before):
+        before = text[max(0, m.start() - 28):m.start()]
+        after = text[m.end():min(len(text), m.end() + 26)]
+        # In Tamil, "செய்ய வேண்டாம்" / "அனுப்ப வேண்டாம்" / "ஆன்லைன் வேண்டாம்" / "காலை வேண்டாம்"
+        # uses வேண்டாம் as a negator of the preceding verb/slot/payment term.
+        if m.group(0) == "வேண்டாம்" and re.search(
+            r"(?:செய்ய|பண்ண|அனுப்ப|ஆன்லைன்|காலை|மாலை|மதியம்|online|prepaid)\s+$",
+            before, re.I,
+        ):
             continue
-        if _NEG_BEFORE_ACTION.search(before) or _NEG_AFTER_ACTION.match(after):
+        # "don't want online" -> don't treat "don't want" as order refusal
+        if re.match(r"^(?:don.?t|do\s+not)\s+want$", m.group(0), re.I) and re.match(
+            r"^\s+(?:online|prepaid|morning|afternoon|evening|any\s+more)\b",
+            after, re.I,
+        ):
+            continue
+        # Check same-clause negator within short window (e.g. "ऑनलाइन पेमेंट नहीं करना है")
+        same_clause_after = re.split(r"[,।\n!?]", after, maxsplit=1)[0]
+        has_after_neg = bool(
+            _NEG_AFTER_ACTION.match(after)
+            or re.search(
+                r"(?<!\w)(?:nahi|nhi|nahin|mat|नहीं|नही|मत|வேண்டாம்|இல்லை)(?!\w)",
+                same_clause_after, re.I,
+            )
+        )
+        if _NEG_BEFORE_ACTION.search(before) or has_after_neg:
             negated = True
         else:
             active = True
@@ -487,7 +529,17 @@ def analyze(text: str, fallback_lang: str = "en") -> NluResult:
     if prepaid_negated:
         r.negated_signals.append("prepaid")
 
-    has_delivery_verb = bool(_DELIVERY_ACTION_RE.search(t))
+    # Ignore delivery verbs that are part of a return phrase ("wapas bhej do", "send it back")
+    has_delivery_verb = False
+    for dm in _DELIVERY_ACTION_RE.finditer(t):
+        dbefore = t[max(0, dm.start() - 16):dm.start()]
+        dafter = t[dm.end():min(len(t), dm.end() + 14)]
+        if re.search(r"(?:wapas|wapis|वापस|वापिस|return)\s+$", dbefore, re.I):
+            continue
+        if re.match(r"^\s*(?:it\s+)?back(?!\w)", dafter, re.I):
+            continue
+        has_delivery_verb = True
+        break
     has_reschedule_signal = bool(
         date_res.ok or r.date_error or slot_now or has_delivery_verb
     )
@@ -565,7 +617,7 @@ def analyze(text: str, fallback_lang: str = "en") -> NluResult:
         r.confidence = "medium"
 
     # 4. Intent priority resolution (safety & explicit choices first)
-    if has_off_topic and not has_address_words and not slot_now \
+    if has_off_topic and not has_address_words \
             and not has_delivery_verb and not has_refusal and not has_prepaid \
             and not has_discount:
         r.off_topic = True

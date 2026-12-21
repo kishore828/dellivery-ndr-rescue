@@ -99,6 +99,32 @@ table.data tr.clickable:hover { background: #faf7f0; }
   margin: 10px 0; font-size: 0.9rem; display: none;
 }
 
+.section-title {
+  font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--ink-soft); margin: 16px 0 8px;
+}
+
+.skeleton-box {
+  background: linear-gradient(90deg, #efece5 25%, #f7f5f0 50%, #efece5 75%);
+  background-size: 200% 100%; animation: shimmer 1.2s infinite;
+  border-radius: 10px; height: 64px; margin-bottom: 12px;
+}
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+.empty-state {
+  text-align: center; padding: 28px 16px; color: var(--ink-soft);
+}
+.empty-state b { display: block; color: var(--ink); margin-bottom: 4px; font-size: 0.95rem; }
+
+.toast {
+  position: fixed; right: 16px; bottom: 16px; z-index: 50;
+  background: var(--brand); color: #fff; padding: 10px 16px;
+  border-radius: 10px; font-size: 0.86rem; box-shadow: 0 6px 20px rgba(0,0,0,.22);
+  max-width: min(360px, calc(100vw - 32px));
+}
+.toast.bad { background: var(--bad); }
+.toast.ok { background: var(--ok); }
+
 @media (max-width: 640px) {
   table.data th, table.data td { padding: 7px 8px; }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
