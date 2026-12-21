@@ -23,16 +23,16 @@ def overview(db: Session, tenant_id: str | None = None) -> dict:
 
     total_shipments = db.scalar(select(func.count(models.Shipment.id)).where(*sq))
     total_convs = db.scalar(select(func.count(models.Conversation.id)).where(*cq))
-    contacted = db.scalar(select(func.count(models.Conversation.id)).where(
+    contacted = db.scalar(select(func.count(func.distinct(models.Conversation.shipment_id))).where(
         *cq, models.Conversation.contact_sent_at.is_not(None)))
-    pending = db.scalar(select(func.count(models.Conversation.id)).where(
+    pending = db.scalar(select(func.count(func.distinct(models.Conversation.shipment_id))).where(
         *cq, models.Conversation.state.in_(list(states.OPEN_STATES))))
-    resolved = db.scalar(select(func.count(models.Conversation.id)).where(
+    resolved = db.scalar(select(func.count(func.distinct(models.Conversation.shipment_id))).where(
         *cq, models.Conversation.state.in_([states.RESOLVED, states.REFUSED,
                                             states.CLOSED])))
-    escalated = db.scalar(select(func.count(models.Conversation.id)).where(
+    escalated = db.scalar(select(func.count(func.distinct(models.Conversation.shipment_id))).where(
         *cq, models.Conversation.state == states.ESCALATED))
-    human_takeover = db.scalar(select(func.count(models.Conversation.id)).where(
+    human_takeover = db.scalar(select(func.count(func.distinct(models.Conversation.shipment_id))).where(
         *cq, models.Conversation.human_takeover == True))  # noqa: E712
 
     outcome_rows = db.execute(
@@ -75,8 +75,8 @@ def overview(db: Session, tenant_id: str | None = None) -> dict:
         "total_ndrs": total_shipments or 0,
         "total_conversations": total_convs or 0,
         "contacted": contacted or 0,
-        "contacted_pct": (round(100.0 * (contacted or 0) / total_convs, 1)
-                          if total_convs else 0.0),
+        "contacted_pct": (round(100.0 * (contacted or 0) / total_shipments, 1)
+                          if total_shipments else 0.0),
         "pending": pending or 0,
         "resolved": resolved or 0,
         "re_attempts_scheduled": outcomes.get("reattempt", 0),

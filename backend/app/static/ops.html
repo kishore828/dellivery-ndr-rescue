@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/chat-static/styles.css">
 <style>
   body { margin: 0; }
-  .shell { display: flex; min-height: 100dvh; }
+  .shell { display: flex; min-height: 100dvh; max-width: 100vw; overflow-x: clip; }
   .side {
     width: 224px; background: var(--brand); color: #c9cee4; flex: none;
     display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh;
@@ -22,7 +22,7 @@
   .side nav a.active { background: #3a4374; color: #fff; font-weight: 600; }
   .side nav a:hover { background: #333c66; }
   .side .foot { padding: 12px 14px; font-size: 0.72rem; color: #9ea6c9; border-top: 1px solid rgba(255,255,255,.08); }
-  .main { flex: 1; min-width: 0; padding: 18px clamp(12px, 3vw, 28px); max-width: 1240px; }
+  .main { flex: 1; min-width: 0; max-width: 1240px; padding: 18px clamp(12px, 3vw, 28px); overflow-x: hidden; }
   .page-hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 14px; }
   .page-hdr h1 { font-size: clamp(1.2rem, 3.4vw, 1.6rem); margin: 0; }
   .live-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--ink-soft); background: #fff; border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; }
@@ -210,10 +210,11 @@
 
       <div class="section-title">Pipeline &amp; Engagement</div>
       <div class="kpi-grid">
-        ${kpi(d.total_ndrs, "Total NDRs")}
+        ${kpi(d.total_ndrs, "Total NDR shipments")}
+        ${kpi(d.total_conversations, "Total conversations")}
         ${kpi(d.contacted + " (" + d.contacted_pct + "%)", "Customers contacted")}
-        ${kpi(d.pending, "Pending conversations")}
-        ${kpi(d.resolved, "Resolved conversations")}
+        ${kpi(d.pending, "Pending shipments")}
+        ${kpi(d.resolved, "Resolved shipments")}
         ${kpi(d.human_escalations, "Human escalations")}
         ${kpi(d.human_takeovers, "Active takeovers")}
       </div>

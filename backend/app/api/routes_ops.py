@@ -102,11 +102,13 @@ def overview(ops_session: str | None = Cookie(default=None), db: Session = Depen
     tenant = get_or_create_default_tenant(db)
     data = analytics.overview(db, tenant.id)
     data["definitions"] = {
-        "total_ndrs": "shipments with ingested NDR events (this tenant)",
-        "pending": "NEW/AWAITING_CUSTOMER/COLLECTING_DETAILS/AWAITING_CONFIRMATION/"
-                   "ACTION_PENDING",
+        "total_ndrs": "distinct shipments with ingested NDR events (this tenant)",
+        "total_conversations": "conversation threads opened in this tenant",
+        "contacted_pct": "distinct contacted shipments / total_ndrs",
+        "pending": "distinct shipments in NEW/AWAITING_CUSTOMER/COLLECTING_DETAILS/"
+                   "AWAITING_CONFIRMATION/ACTION_PENDING",
         "rescued": "reattempt + address_update + prepaid (TMS-confirmed writes)",
-        "rescued_pct": "rescued / total conversations",
+        "rescued_pct": "rescued / total_conversations",
         "median_resolution_min": "median(resolved_at - created_at), resolved only",
         "estimated_savings_inr": "rescued*175 - (AI cost + 0.20/message)",
         "scheduled_vs_delivered": "sandbox shows scheduled outcomes; final "

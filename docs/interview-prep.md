@@ -58,7 +58,7 @@ Even if the TMS call fails, local opt-out remains permanently enforced, future
 inbound/outbound/manual ops messages are blocked, and new NDRs for opted-out
 customers in the same tenant are suppressed.
 
-## 5. "How do you guarantee no double re-attempt and reliable TMS writes?"
+## 5. "How do you reduce duplicate re-attempts and keep TMS writes reliable?"
 
 - `idempotency_key_for(tenant_id, awb, action_type, payload)` computes a
   deterministic SHA-256 key stored in `action_executions` with a unique index.

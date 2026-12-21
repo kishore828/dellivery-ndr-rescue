@@ -31,7 +31,7 @@ minutes, cut RTO below 24%, get re-attempt success above 70%, resolve with a med
   (30 req/min), retry with exponential backoff + jitter on 5xx/timeouts, `Retry-After`
   handling, and **idempotent writes**: every logical action has a stable Idempotency-Key,
   persisted in the DB, reused across retries, with reconciliation via shipment reads when a
-  write's response is lost. No double-booked re-attempts.
+  write's response is lost — preventing duplicate courier bookings in tested failure modes.
 - **Multilingual conversation agent** — English, Hindi (Devanagari), Hinglish (Roman), Tamil.
   Deterministic NLU + business rules handle the full NDR domain; a pluggable LLM provider
   (z-ai / Gemini / Groq / any OpenAI-compatible endpoint) refines understanding when
@@ -131,7 +131,7 @@ See [.env.example](.env.example) — placeholders only, never commit real keys.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | `sqlite:///./ndr_rescue.db` | SQLite file or Postgres URL |
+| `DATABASE_URL` | `sqlite:///./ndr_rescue.db` | SQLite file or Postgres URL (`postgres://` / `postgresql://` auto-normalized to `postgresql+psycopg://`) |
 | `TMS_BASE_URL` | `https://d2fx6o52qv8n2b.cloudfront.net` | TMS sandbox base |
 | `TMS_API_KEY` | *(empty — auto-provisions a tenant)* | Existing TMS key to use |
 | `APP_SECRET` | random per boot (required in prod) | Encrypts stored judge keys, signs sessions |

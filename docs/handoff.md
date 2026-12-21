@@ -42,7 +42,7 @@ uvicorn app.main:app --port 8000
 
 ```bash
 cd backend
-pytest tests/unit tests/integration -q        # 100 passed, 1 skipped (no network)
+pytest tests/unit tests/integration -q        # 114 passed, 0 skipped (no network)
 pytest tests/e2e -m live -q                   # 5 passed (real TMS sandbox)
 
 cd ..
@@ -56,6 +56,11 @@ renders the combined `docs/eval-report.md`.
 
 ## Deployment
 
+- `normalize_database_url()` converts `postgres://`, `postgresql://`, and
+  `postgresql+psycopg2://` URLs to `postgresql+psycopg://` for both SQLAlchemy
+  and Alembic, while preserving credentials and SSL/query parameters.
+- Tested locally against fresh Postgres 17 (`alembic upgrade head`, app boot,
+  `/healthz`, and restart persistence).
 - `render.yaml` provides a 1-click Render Blueprint (Docker Web Service +
   Managed Free PostgreSQL).
 - `docker-compose.yml` runs the API + PostgreSQL 16 with Alembic migrations.
@@ -66,13 +71,15 @@ renders the combined `docs/eval-report.md`.
 
 1. **Public hosting deployment** — no hosting provider credentials (Render,
    Railway, Fly, Hugging Face) were configured in this local Mac workspace;
-   all container, migration, health, and judge HTTP verification passed locally.
-2. **Sunday-window unit test** — 1 integration test (`test_sunday_request_rejected`)
-   skips when `today..today+3` does not reach a Sunday (covered deterministically
-   by `TestDates.test_sunday_rejected` and the hidden suite virtual clock).
+   PostgreSQL 17 migration/startup, container, health, and judge HTTP
+   verification passed locally.
+2. **HOLD033 Friday behavior** — `HOLD033` runs on simulated Friday (`weekday=4`)
+   where Hindi `"परसों"` (`+2` days) resolves to Sunday, so the deterministic
+   safety rule blocks Sunday scheduling as designed; on serviceable weekdays it
+   resolves and confirms `reattempt`.
 3. **Outbound voice calling bonus** — not implemented; no authorized sandbox
    telephony number or voice provider credentials are present.
 4. **Live TMS pincode whitelist** — the public sandbox returns `serviceable=false`
    for pincodes outside its fixed demo list (`110016`, `400013`, `560038`, etc.),
    causing 5/160 hidden-dev and 3/60 holdout cases with other pincodes to reject
-   as unserviceable in live mode (correct safety behavior).
+   as unserviceable in live mode (classified separately as `tms_unserviceable_pincode`).
