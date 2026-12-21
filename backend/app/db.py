@@ -6,11 +6,11 @@ from contextlib import contextmanager
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from .config import settings
+from .config import normalize_database_url, settings
 
 
 def _make_engine(database_url: str | None = None):
-    url = database_url or settings.database_url
+    url = normalize_database_url(database_url or settings.database_url)
     connect_args = {}
     kwargs: dict = {"pool_pre_ping": True}
     if url.startswith("sqlite"):

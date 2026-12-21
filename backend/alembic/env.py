@@ -9,7 +9,7 @@ from sqlalchemy import engine_from_config, pool
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from app.config import settings  # noqa: E402
+from app.config import normalize_database_url, settings  # noqa: E402
 from app.db import Base  # noqa: E402
 from app import models  # noqa: E402,F401
 
@@ -17,7 +17,7 @@ target_metadata = Base.metadata
 
 
 def _url() -> str:
-    return os.environ.get("DATABASE_URL") or settings.database_url
+    return normalize_database_url(os.environ.get("DATABASE_URL") or settings.database_url)
 
 
 def run_migrations_offline() -> None:

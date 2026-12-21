@@ -53,8 +53,22 @@ class Settings(BaseSettings):
     log_mask_pii: bool = True
 
 
+def normalize_database_url(url: str) -> str:
+    """Normalize PostgreSQL URLs to the installed psycopg (v3) SQLAlchemy driver
+    without altering credentials, host, path, SSL params, or query params."""
+    u = (url or "").strip()
+    if u.startswith("postgres://"):
+        return "postgresql+psycopg://" + u[len("postgres://"):]
+    if u.startswith("postgresql://"):
+        return "postgresql+psycopg://" + u[len("postgresql://"):]
+    if u.startswith("postgresql+psycopg2://"):
+        return "postgresql+psycopg://" + u[len("postgresql+psycopg2://"):]
+    return u
+
+
 def load_settings() -> Settings:
     s = Settings()
+    s.database_url = normalize_database_url(s.database_url)
     is_prod = s.environment.lower().strip() == "production"
     if not s.app_secret or (is_prod and s.app_secret == "change-me-to-a-long-random-string"):
         if is_prod:
