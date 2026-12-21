@@ -70,6 +70,7 @@ class Shipment(Base):
     customer_phone: Mapped[str] = mapped_column(String(20), default="")
     preferred_language: Mapped[str] = mapped_column(String(20), default="")
     addr_line1: Mapped[str] = mapped_column(String(200), default="")
+    addr_landmark: Mapped[str] = mapped_column(String(200), default="")
     addr_city: Mapped[str] = mapped_column(String(80), default="")
     addr_pincode: Mapped[str] = mapped_column(String(10), default="")
     next_attempt_date: Mapped[str] = mapped_column(String(10), default="")
@@ -259,6 +260,7 @@ class AiUsage(Base):
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
     completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

@@ -393,6 +393,32 @@ T = {
         "ta": "எங்கள் குழு விரைவில் உங்களைத் தொடர்பு கொள்ளும். (இது கடைசி "
               "தானியங்கிச் செய்தி.)",
     },
+    "slot_passed": {
+        "en": "That {slot} slot for today has already passed. Would you prefer a later "
+              "slot today or another day (up to 3 days ahead, except Sunday)?",
+        "hinglish": "Aaj ka {slot} slot nikal chuka hai. Aaj baad ka time ya agle 3 din "
+                    "(Sunday chhod kar) me se koi din bataiye.",
+        "hi": "आज का {slot} स्लॉट निकल चुका है। आज बाद का समय या अगले 3 दिनों "
+              "(रविवार छोड़कर) में से कोई दिन बताइए।",
+        "ta": "இன்றைய {slot} நேரம் முடிந்துவிட்டது. இன்றைய அடுத்த நேரம் அல்லது "
+              "அடுத்த 3 நாட்களில் (ஞாயிறு தவிர) வேறு நாள் சொல்லுங்கள்.",
+    },
+    "human_handoff": {
+        "en": "Sure — I'm connecting you with our operations team right away. An agent "
+              "will reply here shortly.",
+        "hinglish": "Bilkul — main aapki chat hamari operations team ko transfer kar raha "
+                    "hoon. Agent jaldi hi yahin reply karega.",
+        "hi": "बिल्कुल — मैं आपकी चैट हमारी ऑपरेशंस टीम को भेज रहा हूँ। एजेंट शीघ्र "
+              "ही यहीं जवाब देंगे।",
+        "ta": "சரி — உங்கள் உரையாடலை எங்கள் குழுவிடம் இணைக்கிறேன். ஒருவர் விரைவில் "
+              "இங்கே பதிலளிப்பார்.",
+    },
+    "clarify_conflict": {
+        "en": "Just to be sure before I update your shipment — {question}",
+        "hinglish": "Update karne se pehle pakka kar lein — {question}",
+        "hi": "अपडेट करने से पहले पक्का कर लें — {question}",
+        "ta": "மாற்றுவதற்கு முன் உறுதிப்படுத்தவும் — {question}",
+    },
 }
 
 CONTEXT_BY_REASON = {
@@ -431,6 +457,7 @@ def get(key: str, lang: str, reason: str | None = None, **kw) -> str:
 
 
 def context_for(reason: str, lang: str, **kw) -> str:
+    kw.setdefault("brand", "Dellivery")
     key = CONTEXT_BY_REASON.get(reason, "context_when")
     return get(key, lang, **kw)
 

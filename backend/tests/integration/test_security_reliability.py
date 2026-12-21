@@ -1,0 +1,432 @@
+"""Comprehensive tests for Phases 1, 2, 3, and 5:
+- Hybrid NLU (negations, corrections, conflicts, indirect opt-out, passed slots)
+- LLM schema validation, fallback on timeout/500/429, usage & latency tracking
+- PII masking & outgoing LLM HTTP payload interception
+- STOP during human takeover, confirmation, pending, escalated, resolved, TMS failure
+- Tenant-scoped opt-out blocking new NDRs & human manual messages
+- Address landmark/city reconciliation, restart recovery, cross-worker rate limiting
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import logging
+
+import httpx
+import pytest
+import respx
+from sqlalchemy import select
+
+from app import models
+from app.config import settings
+from app.conversation import llm, nlu, orchestrator, rules, states
+from app.db import session_scope
+from app.ingest.poller import process_ndr_payload
+from app.safety import masking
+from app.services import get_or_create_default_tenant
+from app.tms import actions
+from app.tms.ratelimit import RateLimiterRegistry
+from tests.integration.test_tms_and_flows import seed_and_ingest
+
+
+# ============================================================ Phase 1: NLU/LLM
+
+class TestPhase1Nlu:
+    def test_three_reported_failures_fixed(self):
+        r1 = nlu.analyze("Please do not cancel my order, I want it tomorrow evening")
+        assert r1.intent == "reschedule"
+        assert r1.day_offset == 1
+        assert r1.slot == "evening"
+
+        r2 = nlu.analyze("Stop messaging me")
+        assert r2.intent == "opt_out" and r2.is_stop is True
+
+        r3 = nlu.analyze("I do not want any more messages")
+        assert r3.intent == "opt_out" and r3.is_stop is True
+
+    def test_negation_and_corrections(self):
+        assert nlu.analyze("cancel mat karo, kal subah bhejo").intent == "reschedule"
+        r = nlu.analyze("रद्द मत कीजिए, परसों शाम को भेज दें")
+        assert r.intent == "reschedule" and r.day_offset == 2 and r.slot == "evening"
+
+        r_ta = nlu.analyze("ரத்து செய்ய வேண்டாம், நாளை மாலை வாருங்கள்")
+        assert r_ta.intent == "reschedule" and r_ta.day_offset == 1 and r_ta.slot == "evening"
+
+        # Correction of date, slot, and pincode
+        assert rules.resolve_day_offset("not today, day after tomorrow") == 2
+        assert rules.detect_slot("morning nahi, evening please") == "evening"
+        r_pin = nlu.analyze("Address galat hai, pincode 41102 nahi 411021, Flat 10, MG Road")
+        assert r_pin.intent == "address" and r_pin.pincode == "411021"
+
+    def test_stop_false_positive_guards(self):
+        addr = nlu.analyze("Address galat hai. Flat 4, near Bus Stop, pincode 560038")
+        assert addr.intent == "address" and not addr.is_stop
+
+        resch = nlu.analyze("Please do not stop my delivery, deliver tomorrow morning")
+        assert resch.intent == "reschedule" and not resch.is_stop
+
+    def test_slang_typos_and_tanglish(self):
+        r1 = nlu.analyze("tmrw evng pls")
+        assert r1.intent == "reschedule" and r1.day_offset == 1 and r1.slot == "evening"
+
+        r2 = nlu.analyze("naliku maalai vaanga")
+        assert r2.intent == "reschedule" and r2.day_offset == 1 and r2.slot == "evening"
+        assert r2.language == "ta"
+
+        r3 = nlu.analyze("order vendam")
+        assert r3.intent == "refusal"
+
+    def test_passed_slot_rejected_for_today(self, wired_client, monkeypatch):
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client)
+        # 15:30 IST -> morning (cutoff 12:00) has passed, evening (cutoff 21:00) is open
+        fixed_utc = dt.datetime(2026, 12, 22, 10, 0, tzinfo=dt.timezone.utc)  # Tue 15:30 IST
+        monkeypatch.setattr(rules, "ist_now", lambda now_utc=None: fixed_utc.astimezone(
+            dt.timezone(dt.timedelta(hours=5, minutes=30))))
+        monkeypatch.setattr(rules, "ist_today", lambda now_utc=None: fixed_utc.astimezone(
+            dt.timezone(dt.timedelta(hours=5, minutes=30))).date())
+
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            out1 = orchestrator.handle_customer_message(db, t, conv_id, "today morning")
+            assert "passed" in out1[0].lower() or "nikal" in out1[0].lower()
+            conv = db.get(models.Conversation, conv_id)
+            assert conv.state == states.COLLECTING_DETAILS
+
+            out2 = orchestrator.handle_customer_message(db, t, conv_id, "today evening")
+            assert "confirm" in out2[0].lower()
+
+    def test_conflicting_intent_asks_clarification_instead_of_rto(self, wired_client):
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client)
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            out = orchestrator.handle_customer_message(
+                db, t, conv_id, "Deliver tomorrow or cancel it, I don't know"
+            )
+            conv = db.get(models.Conversation, conv_id)
+            assert conv.state != states.REFUSED
+            assert conv.state != states.AWAITING_CONFIRMATION
+            assert fake_tms.writes == []
+            assert len(out) == 1
+
+    def test_hybrid_llm_invoked_on_conflict_and_records_usage_and_fallback(
+        self, wired_client, monkeypatch
+    ):
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client)
+        monkeypatch.setattr(settings, "llm_provider", "groq")
+        monkeypatch.setattr(settings, "llm_base_url", "https://llm.test/v1")
+        monkeypatch.setattr(settings, "llm_api_key", "gsk_test_secret_123456")
+        monkeypatch.setattr(settings, "llm_model", "qwen/qwen3.8-27b")
+        llm.reset_provider_cache()
+
+        captured = []
+        with respx.mock(assert_all_called=False) as mock:
+            def llm_handler(request):
+                body = json.loads(request.content)
+                captured.append(body)
+                if len(captured) == 1:
+                    return httpx.Response(200, json={
+                        "choices": [{"message": {"content": json.dumps({
+                            "intent": "reschedule",
+                            "language": "en",
+                            "confidence": "high",
+                            "needs_clarification": False,
+                            "day_offset": 1,
+                            "slot": "evening",
+                        })}}],
+                        "usage": {"prompt_tokens": 120, "completion_tokens": 40},
+                    })
+                # Second call simulates 429 rate-limit -> graceful deterministic fallback
+                return httpx.Response(429, json={"error": {"message": "rate limited"}})
+
+            mock.post("https://llm.test/v1/chat/completions").mock(side_effect=llm_handler)
+
+            with session_scope() as db:
+                t = get_or_create_default_tenant(db)
+                # Conflict/negation triggers LLM even though deterministic had a signal
+                out = orchestrator.handle_customer_message(
+                    db, t, conv_id, "maybe cancel or maybe tomorrow evening?"
+                )
+                assert len(captured) == 1
+                assert "confirm" in out[0].lower()
+
+                usages = db.execute(select(models.AiUsage)).scalars().all()
+                assert len(usages) == 1
+                assert usages[0].ok is True
+                assert usages[0].prompt_tokens == 120
+                assert usages[0].completion_tokens == 40
+                assert usages[0].cost_usd > 0
+
+                # Second ambiguous message hits 429 -> falls back without crashing
+                out2 = orchestrator.handle_customer_message(
+                    db, t, conv_id, "hmm unsure what to do"
+                )
+                assert len(out2) == 1
+                usages2 = db.execute(select(models.AiUsage)).scalars().all()
+                assert len(usages2) == 2 and usages2[1].ok is False
+        llm.reset_provider_cache()
+
+
+# ============================================================ Phase 2: Masking
+
+class TestPhase2Masking:
+    def test_full_pii_boundary_example(self):
+        raw = ("My name is Ravi Kumar, Flat 408, Green Residency, "
+               "near City Mall, Hyderabad 500081, phone 9876543210")
+        masked = masking.mask_text_for_ai(
+            raw, known_customer="Ravi Kumar", known_city="Hyderabad",
+            known_address="Flat 408, Green Residency",
+        )
+        for leak in ("Ravi", "Kumar", "408", "Green Residency", "City Mall",
+                     "Hyderabad", "500081", "9876543210", "98****"):
+            assert leak not in masked, f"leaked {leak!r} in {masked!r}"
+        assert "[NAME]" in masked
+        assert "[PHONE]" in masked
+        assert "[PINCODE]" in masked
+        assert "[LANDMARK]" in masked
+
+    def test_emails_upi_cards_and_ids_masked(self):
+        raw = ("I am Priya Nair, email priya.nair@example.com, UPI priya@okicici, "
+               "card 4111-2222-3333-4444, AWB DLV99887766, phone +91 98765-43210")
+        masked = masking.mask_text_for_ai(raw)
+        for leak in ("Priya", "Nair", "priya.nair@example.com", "priya@okicici",
+                     "4111", "4444", "DLV99887766", "98765", "43210"):
+            assert leak not in masked, f"leaked {leak!r} in {masked!r}"
+
+    def test_outgoing_llm_http_payload_has_zero_pii(self, wired_client, monkeypatch, caplog):
+        client, fake_tms, conv_id, _ = seed_and_ingest(
+            wired_client,
+            name="Ravi Kumar",
+            phone="9876543210",
+            city="Hyderabad",
+            pincode="500081",
+        )
+        monkeypatch.setattr(settings, "llm_provider", "groq")
+        monkeypatch.setattr(settings, "llm_base_url", "https://llm.test/v1")
+        monkeypatch.setattr(settings, "llm_api_key", "gsk_super_secret_token_999")
+        monkeypatch.setattr(settings, "llm_model", "qwen/qwen3.8-27b")
+        llm.reset_provider_cache()
+
+        outgoing_bodies: list[str] = []
+        with respx.mock(assert_all_called=False) as mock:
+            def capture(request):
+                outgoing_bodies.append(request.content.decode("utf-8"))
+                return httpx.Response(200, json={
+                    "choices": [{"message": {"content": json.dumps({
+                        "intent": "clarify", "confidence": "low",
+                        "needs_clarification": True,
+                    })}}],
+                    "usage": {"prompt_tokens": 50, "completion_tokens": 20},
+                })
+
+            mock.post("https://llm.test/v1/chat/completions").mock(side_effect=capture)
+            caplog.set_level(logging.INFO)
+            with session_scope() as db:
+                t = get_or_create_default_tenant(db)
+                orchestrator.handle_customer_message(
+                    db, t, conv_id,
+                    "Please check: My name is Ravi Kumar, Flat 408, Green Residency, "
+                    "near City Mall, Hyderabad 500081, email ravi@example.com, "
+                    "UPI ravi@okicici, phone 9876543210 — wait should I reschedule or cancel?",
+                )
+
+        assert len(outgoing_bodies) == 1
+        sent = outgoing_bodies[0]
+        for secret_or_pii in (
+            "Ravi", "Kumar", "408", "Green Residency", "City Mall",
+            "Hyderabad", "500081", "9876543210", "ravi@example.com",
+            "ravi@okicici", "gsk_super_secret_token_999", "tms_test_key_000",
+        ):
+            assert secret_or_pii not in sent, f"PII/secret {secret_or_pii!r} sent to LLM!"
+            assert secret_or_pii not in caplog.text, f"PII/secret {secret_or_pii!r} in logs!"
+        llm.reset_provider_cache()
+
+    def test_unreliable_masking_skips_external_llm(self, wired_client, monkeypatch):
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client)
+        monkeypatch.setattr(settings, "llm_provider", "groq")
+        monkeypatch.setattr(settings, "llm_base_url", "https://llm.test/v1")
+        monkeypatch.setattr(settings, "llm_api_key", "gsk_test_123456")
+        llm.reset_provider_cache()
+
+        called = {"n": 0}
+        with respx.mock(assert_all_called=False) as mock:
+            def _boom(request):
+                called["n"] += 1
+                return httpx.Response(200, json={})
+            mock.post("https://llm.test/v1/chat/completions").mock(side_effect=_boom)
+            # Raw unmasked address-context digits that cannot be safely masked
+            monkeypatch.setattr(
+                masking, "mask_for_ai_with_check",
+                lambda *a, **kw: ("raw unsafe 9876543210", False),
+            )
+            with session_scope() as db:
+                t = get_or_create_default_tenant(db)
+                out = orchestrator.handle_customer_message(
+                    db, t, conv_id, "confusing text 9876543210"
+                )
+        assert called["n"] == 0
+        assert len(out) == 1
+        llm.reset_provider_cache()
+
+
+# ============================================================ Phase 3: STOP
+
+class TestPhase3StopAndOptOut:
+    @pytest.mark.parametrize("stop_phrase", [
+        "STOP",
+        "Stop messaging me",
+        "I do not want any more messages",
+    ])
+    def test_stop_during_human_takeover(self, wired_client, ops_session, stop_phrase):
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client)
+        r = client.post(f"/api/ops/conversations/{conv_id}/takeover")
+        assert r.status_code == 200
+
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            conv = db.get(models.Conversation, conv_id)
+            assert conv.state == states.HUMAN_TAKEOVER
+
+            out = orchestrator.handle_customer_message(db, t, conv_id, stop_phrase)
+            assert len(out) == 1
+            conv = db.get(models.Conversation, conv_id)
+            assert conv.state == states.OPTED_OUT
+            assert conv.opted_out is True
+            assert conv.human_takeover is False
+            assert any(w[0] == "opt-out" for w in fake_tms.writes)
+
+            # Human manual messaging must now be blocked
+            r_man = client.post(
+                f"/api/ops/conversations/{conv_id}/manual",
+                json={"text": "Hello sir"},
+            )
+            assert r_man.status_code == 400
+
+    def test_stop_during_confirmation_and_resolved_and_escalated(self, wired_client):
+        client, fake_tms, conv1, _ = seed_and_ingest(wired_client, awb="DLVSTOP00001")
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            orchestrator.handle_customer_message(db, t, conv1, "kal subah")
+            assert db.get(models.Conversation, conv1).state == states.AWAITING_CONFIRMATION
+            orchestrator.handle_customer_message(db, t, conv1, "Stop messaging me")
+            assert db.get(models.Conversation, conv1).state == states.OPTED_OUT
+
+        # STOP after RESOLVED
+        _, _, conv2, _ = seed_and_ingest(wired_client, awb="DLVSTOP00002", phone="9111122222")
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            orchestrator.handle_customer_message(db, t, conv2, "kal subah")
+            orchestrator.handle_customer_message(db, t, conv2, "yes")
+            assert db.get(models.Conversation, conv2).state == states.RESOLVED
+            orchestrator.handle_customer_message(db, t, conv2, "I do not want any more messages")
+            assert db.get(models.Conversation, conv2).state == states.OPTED_OUT
+
+        # STOP after ESCALATED
+        _, _, conv3, _ = seed_and_ingest(wired_client, awb="DLVSTOP00003", phone="9111133333")
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            future = models.utcnow() + dt.timedelta(hours=3)
+            orchestrator.process_due_jobs(db, None, now=future)
+            orchestrator.process_due_jobs(db, None, now=future + dt.timedelta(minutes=5))
+            assert db.get(models.Conversation, conv3).state == states.ESCALATED
+            orchestrator.handle_customer_message(db, t, conv3, "STOP")
+            assert db.get(models.Conversation, conv3).state == states.OPTED_OUT
+
+    def test_stop_tms_failure_still_persists_opt_out_and_blocks_new_ndrs(
+        self, wired_client, monkeypatch
+    ):
+        import time as _time
+        monkeypatch.setattr(_time, "sleep", lambda _s: None)
+        client, fake_tms, conv_id, _ = seed_and_ingest(
+            wired_client, awb="DLVSTOPFAIL1", phone="9888877777"
+        )
+        fake_tms.fail_next = 20  # force TMS opt-out to fail completely
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            out = orchestrator.handle_customer_message(db, t, conv_id, "Stop messaging me")
+            assert len(out) == 1
+            conv = db.get(models.Conversation, conv_id)
+            assert conv.opted_out is True
+            assert conv.state == states.OPTED_OUT
+            jobs = db.execute(select(models.ReminderJob).where(
+                models.ReminderJob.conversation_id == conv_id)).scalars().all()
+            assert all(j.status != "pending" for j in jobs)
+
+            # Subsequent customer message gets zero replies
+            assert orchestrator.handle_customer_message(db, t, conv_id, "hello?") == []
+
+        # New NDR for the SAME phone number in the same tenant must be suppressed
+        fake_tms.fail_next = 0
+        ev2 = fake_tms.seed_ndr(awb="DLVSTOPFAIL2", phone="9888877777")
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            process_ndr_payload(db, t, ev2)
+            conv_new = db.execute(select(models.Conversation).where(
+                models.Conversation.awb == "DLVSTOPFAIL2")).scalar_one()
+            assert conv_new.opted_out is True
+            assert conv_new.state == states.OPTED_OUT
+            assert conv_new.messages == []
+
+
+# ============================================================ Phase 5: TMS
+
+class TestPhase5Reliability:
+    def test_address_reconcile_checks_landmark_and_city(self, fake_tms):
+        fake_tms.seed_ndr(awb="DLVADDRREC1", city="Mumbai", pincode="400013")
+        fake_tms.update_address("DLVADDRREC1", "Flat 10, MG Road", "Old Mall",
+                                "Mumbai", "560038", "k1")
+        # line1 and pincode match, but landmark differs -> must NOT reconcile True
+        assert not actions._reconcile(
+            fake_tms, "DLVADDRREC1", "address",
+            {"line1": "Flat 10, MG Road", "landmark": "New Temple",
+             "city": "Mumbai", "pincode": "560038"}, {},
+        )
+        assert actions._reconcile(
+            fake_tms, "DLVADDRREC1", "address",
+            {"line1": "Flat 10, MG Road", "landmark": "Old Mall",
+             "city": "Mumbai", "pincode": "560038"}, {},
+        )
+
+    def test_restart_recovery_reconciles_uncertain_action_without_rewrite(self, wired_client):
+        client, fake_tms, conv_id, _ = seed_and_ingest(wired_client, awb="DLVRESTART1")
+        payload = {"date": "2026-12-23", "slot": "evening", "note": "test"}
+        # Simulate TMS already persisted the write, while local DB crashed as uncertain
+        key = actions.idempotency_key_for(
+            get_or_create_default_tenant(Session := None) if False else "",
+            "DLVRESTART1", "reattempt", payload,
+        )
+        with session_scope() as db:
+            t = get_or_create_default_tenant(db)
+            conv = db.get(models.Conversation, conv_id)
+            shp = db.get(models.Shipment, conv.shipment_id)
+            key = actions.idempotency_key_for(t.id, shp.awb, "reattempt", payload)
+            fake_tms.reattempt(shp.awb, payload["date"], payload["slot"], "test", key)
+            writes_before = len(fake_tms.writes)
+
+            db.add(models.ActionExecution(
+                id=models.new_id("act"), tenant_id=t.id,
+                conversation_id=conv.id, shipment_id=shp.id, awb=shp.awb,
+                action_type="reattempt", payload=payload,
+                idempotency_key=key, status="uncertain", attempts=6,
+            ))
+            db.commit()
+
+            from app.services import get_tenant_client
+            fixed = actions.reconcile_pending_actions(db, t.id, get_tenant_client(db, t))
+            assert fixed == 1
+            assert len(fake_tms.writes) == writes_before  # read-only reconcile, zero extra POST!
+            act = db.execute(select(models.ActionExecution).where(
+                models.ActionExecution.idempotency_key == key)).scalar_one()
+            assert act.status == "succeeded"
+
+    def test_cross_worker_rate_limiter_enforces_shared_quota(self, tmp_path):
+        state_file = str(tmp_path / "rl_shared.json")
+        worker_a = RateLimiterRegistry(max_per_minute=4, state_path=state_file, cross_worker=True)
+        worker_b = RateLimiterRegistry(max_per_minute=4, state_path=state_file, cross_worker=True)
+
+        worker_a.acquire("kid1", block=False)
+        worker_b.acquire("kid1", block=False)
+        worker_a.acquire("kid1", block=False)
+        worker_b.acquire("kid1", block=False)
+        with pytest.raises(TimeoutError):
+            worker_a.acquire("kid1", block=False)
+        assert worker_b.snapshot("kid1") == 4

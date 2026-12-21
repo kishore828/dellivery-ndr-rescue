@@ -35,6 +35,10 @@ def fresh_db(monkeypatch):
     from app import services as _svc
     with _svc._clients_lock:
         _svc._clients.clear()
+    from app.tms.ratelimit import get_rate_limiter
+    get_rate_limiter().clear()
+    from app.conversation.llm import reset_provider_cache
+    reset_provider_cache()
     for f in ("./test_ndr.db", "./test_ndr.db-wal", "./test_ndr.db-shm"):
         if os.path.exists(f):
             os.remove(f)

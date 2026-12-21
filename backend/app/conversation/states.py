@@ -38,14 +38,16 @@ TRANSITIONS = {
     ACTION_PENDING: {RESOLVED, REFUSED, COLLECTING_DETAILS, ESCALATED, OPTED_OUT,
                      HUMAN_TAKEOVER, CLOSED},
     HUMAN_TAKEOVER: {AWAITING_CUSTOMER, COLLECTING_DETAILS, AWAITING_CONFIRMATION,
-                     RESOLVED, OPTED_OUT, CLOSED, REFUSED, HUMAN_TAKEOVER},
-    RESOLVED: set(),
-    ESCALATED: set(),
-    REFUSED: set(),
+                     RESOLVED, OPTED_OUT, CLOSED, REFUSED, HUMAN_TAKEOVER, ESCALATED},
+    RESOLVED: {OPTED_OUT},
+    ESCALATED: {OPTED_OUT, HUMAN_TAKEOVER},
+    REFUSED: {OPTED_OUT},
     OPTED_OUT: set(),
-    CLOSED: set(),
+    CLOSED: {OPTED_OUT},
 }
 
 
 def can_transition(src: str, dst: str) -> bool:
+    if dst == OPTED_OUT:
+        return True
     return dst in TRANSITIONS.get(src, set()) or src == dst

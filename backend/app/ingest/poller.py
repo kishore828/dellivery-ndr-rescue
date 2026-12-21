@@ -46,6 +46,7 @@ def process_ndr_payload(db: Session, tenant: models.Tenant, ev: dict) -> bool:
             attempt_no=int(ev.get("attempt_no") or 1),
             attempted_at=str(ev.get("attempted_at") or ""),
             raw=ev))
+        db.flush()
     except Exception:
         # concurrent insert won the race
         db.rollback()

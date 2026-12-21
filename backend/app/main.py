@@ -87,10 +87,26 @@ async def on_startup():
     # idempotent schema guard for environments without a migration step
     # (Alembic is the canonical path; see docker-compose / alembic.ini)
     from .db import Base, engine
-    from sqlalchemy import inspect as _inspect
+    from sqlalchemy import inspect as _inspect, text as _text
     try:
-        if "tenants" not in _inspect(engine).get_table_names():
+        insp = _inspect(engine)
+        tables = insp.get_table_names()
+        if "tenants" not in tables:
             Base.metadata.create_all(engine)
+        else:
+            with engine.begin() as conn:
+                if "shipments" in tables:
+                    cols = {c["name"] for c in insp.get_columns("shipments")}
+                    if "addr_landmark" not in cols:
+                        conn.execute(_text(
+                            "ALTER TABLE shipments ADD COLUMN addr_landmark VARCHAR(200) DEFAULT ''"
+                        ))
+                if "ai_usage" in tables:
+                    cols = {c["name"] for c in insp.get_columns("ai_usage")}
+                    if "latency_ms" not in cols:
+                        conn.execute(_text(
+                            "ALTER TABLE ai_usage ADD COLUMN latency_ms INTEGER DEFAULT 0"
+                        ))
     except Exception:
         logging.getLogger("startup").warning("schema guard skipped", exc_info=True)
     start_background_tasks(app)

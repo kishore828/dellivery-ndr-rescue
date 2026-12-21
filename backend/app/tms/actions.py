@@ -73,8 +73,18 @@ def _reconcile(client: TmsClient, awb: str, action_type: str, payload: dict,
         return ok or _timeline_has(shp, "REATTEMPT_SCHEDULED", payload)
     if action_type == "address":
         addr = shp.get("address") or {}
-        return (addr.get("pincode") == payload.get("pincode")
-                and addr.get("line1") == payload.get("line1"))
+        if addr.get("pincode") != payload.get("pincode"):
+            return False
+        if (addr.get("line1") or "").strip().lower() != (
+                payload.get("line1") or "").strip().lower():
+            return False
+        want_lm = (payload.get("landmark") or "").strip().lower()
+        if want_lm and (addr.get("landmark") or "").strip().lower() != want_lm:
+            return False
+        want_city = (payload.get("city") or "").strip().lower()
+        if want_city and (addr.get("city") or "").strip().lower() != want_city:
+            return False
+        return True
     if action_type == "prepaid":
         return str(shp.get("payment_mode", "")).upper() in ("PREPAID", "PREPAID_PENDING")
     if action_type == "rto":
@@ -156,11 +166,30 @@ def execute_action(
                  action.idempotency_key[:8], action_type, shipment.awb)
         return action, dict(action.response or {})
 
+    # 2b. restart/recovery path: if an earlier attempt left the row pending/uncertain,
+    # reconcile by reading the shipment BEFORE retrying the POST.
+    if action.status in ("pending", "uncertain") and action.attempts > 0:
+        if _reconcile(client, shipment.awb, action_type, payload, {}):
+            action.status = "succeeded"
+            action.confirmed_at = _now()
+            action.last_error = ""
+            action.response = action.response or {}
+            _tl(db, conversation, shipment, "TMS_ACTION_RECONCILED",
+                f"{action_type} recovered via shipment read",
+                {"key": action.idempotency_key[:8]})
+            db.commit()
+            _sync_shipment_after(db, conversation, shipment, action_type,
+                                 payload, action.response or {})
+            db.commit()
+            return action, (action.response or {})
+
     # 3. do the write (retries reuse the SAME key)
     max_total_attempts = 6
     attempts = action.attempts
+    # If recovering after exhausted attempts (e.g. process restart), allow 2 recovery tries
+    limit = max(max_total_attempts, attempts + 2) if action.status == "uncertain" else max_total_attempts
     response: dict = {}
-    while attempts < max_total_attempts:
+    while attempts < limit:
         attempts += 1
         action.attempts = attempts
         _tl(db, conversation, shipment, "TMS_ACTION_REQUESTED",
@@ -272,6 +301,8 @@ def _sync_shipment_after(db: Session, conversation: models.Conversation,
         addr = response.get("address") or {}
         if payload.get("line1"):
             shipment.addr_line1 = payload["line1"]
+        if payload.get("landmark"):
+            shipment.addr_landmark = payload["landmark"]
         if payload.get("pincode"):
             shipment.addr_pincode = payload["pincode"]
         if addr.get("city"):
@@ -305,3 +336,29 @@ def _add_timeline(db: Session, tenant_id: str, shipment_id: str, conversation_id
         tenant_id=tenant_id, shipment_id=shipment_id,
         conversation_id=conversation_id or None, event=event,
         detail=masking.mask_text_for_log(detail), data=data or {}))
+
+
+def reconcile_pending_actions(db: Session, tenant_id: str,
+                              client: TmsClient | None) -> int:
+    """Reconcile or retry uncertain/pending actions left after crashes/restarts."""
+    if client is None:
+        return 0
+    rows = db.execute(
+        select(models.ActionExecution).where(
+            models.ActionExecution.tenant_id == tenant_id,
+            models.ActionExecution.status.in_(["uncertain", "pending"]),
+        ).limit(20)
+    ).scalars().all()
+    fixed = 0
+    for act in rows:
+        conv = db.get(models.Conversation, act.conversation_id)
+        shp = db.get(models.Shipment, act.shipment_id)
+        if conv is None or shp is None:
+            continue
+        try:
+            execute_action(db, client, conv, shp, act.action_type, act.payload or {},
+                           max_reconcile_rounds=1)
+            fixed += 1
+        except ActionError:
+            pass
+    return fixed

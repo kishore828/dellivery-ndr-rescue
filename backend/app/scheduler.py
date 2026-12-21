@@ -69,6 +69,9 @@ def _jobs_once():
             return
         client = get_tenant_client(db, tenant)
         orchestrator.process_due_jobs(db, client)
+        if client is not None:
+            from .tms.actions import reconcile_pending_actions
+            reconcile_pending_actions(db, tenant.id, client)
 
 
 async def _startup_init():
