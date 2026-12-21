@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dellivery NDR Rescue — pilot</title>
+<link rel="stylesheet" href="/chat-static/styles.css">
+<style>
+  .hero { background: var(--brand); color: #fff; padding: clamp(28px, 6vw, 56px) 0; }
+  .hero h1 { font-size: clamp(1.6rem, 5vw, 2.6rem); margin: 0 0 10px; }
+  .hero p { color: #c9cee4; max-width: 720px; font-size: clamp(0.95rem, 2.6vw, 1.05rem); }
+  .hero .accent { color: var(--brand-accent); }
+  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+  .pillars { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 26px 0; }
+  .num { color: var(--brand-accent-dark); font-weight: 800; }
+  .endpoint { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem;
+              background: #f0ede6; padding: 8px 10px; border-radius: 8px; overflow-x: auto; white-space: pre; }
+  footer { padding: 24px 0 40px; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="container">
+    <div class="tag brand" style="background:#3a4374;color:#c9cee4;margin-bottom:14px;">India AI Open · Round 2 · FDE Build</div>
+    <h1>Dellivery <span class="accent">NDR Rescue</span></h1>
+    <p>When a cash-on-delivery shipment fails, the agent chats with the customer in their own
+       language — English, हिंदी, Hinglish or தமிழ் — fixes what can be fixed, and writes the
+       outcome back to the TMS with an idempotency-keyed, reconciled write. The operations desk
+       sees everything and can take over any conversation.</p>
+    <div class="cta-row">
+      <a class="btn" href="/chat">Open customer chat demo</a>
+      <a class="btn secondary" href="/ops">Operations console</a>
+      <a class="btn secondary" href="/docs">API docs</a>
+    </div>
+  </div>
+</header>
+
+<main class="container" style="padding-top:10px;">
+  <div class="pillars">
+    <div class="card">
+      <h3 style="margin-top:0;">Reliable TMS integration</h3>
+      <p class="muted">Polling + webhook ingestion with dedup, a shared 30 req/min per-key
+      limiter, exponential backoff with jitter, <span class="num">Retry-After</span> handling,
+      and one stable Idempotency-Key per logical action — retried verbatim, reconciled by
+      reading the shipment back. No double-booked re-attempts.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Multilingual agent</h3>
+      <p class="muted">Deterministic NLU and business rules own every decision; a pluggable LLM
+      only refines understanding, validated with Pydantic and treated as untrusted. Dates are
+      IST (today → +3 days, no Sundays), pincodes are 6-digit and serviceability-checked with
+      the live TMS.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Safety by design</h3>
+      <p class="muted">STOP opts out immediately and permanently. No refunds/discounts are ever
+      promised. Phones, names and addresses are masked before any third-party AI call and in
+      logs. The judge endpoints use the supplied key, isolated per tenant, never logged.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Judge evaluation endpoints</h3>
+    <div class="endpoint">POST /api/eval/conversations
+    {"awb": "&lt;awb-in-your-tenant&gt;", "tms_api_key": "&lt;your-key&gt;"}
+    → {"conversation_id": "...", "messages": [{"text": "..."}]}
+
+    POST /api/eval/conversations/{conversation_id}/messages
+    {"text": "&lt;customer message&gt;"}
+    → {"messages": [{"text": "..."}]}   ← TMS write-back completed before the response</div>
+    <p class="muted">Enabled on this deployment (<span class="num">EVAL_ENABLED=true</span>).
+    The NDR is read from the TMS sandbox with the supplied key; conversations are isolated per
+    key; abuse protection never blocks expected evaluation traffic.</p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Try the demo flow</h3>
+    <ol>
+      <li><span class="num">1.</span> Open the <a href="/chat">customer chat</a> and pick a
+          failure scenario and language — a fresh NDR is created in the TMS sandbox.</li>
+      <li><span class="num">2.</span> Reply in any language; confirm the suggested slot,
+          corrected address or prepaid switch, or just say <b>STOP</b>.</li>
+      <li><span class="num">3.</span> Watch the TMS write-back land on the shipment timeline in
+          the <a href="/ops">operations console</a> (login: admin / demo-admin on the demo).</li>
+      <li><span class="num">4.</span> From the same conversation press <b>Take over</b>, send a
+          manual reply, then <b>Return to agent</b>.</li>
+    </ol>
+  </div>
+</main>
+
+<footer class="container muted">
+  Dellivery NDR Rescue pilot · synthetic sandbox data only · no real customer data is used.
+</footer>
+</body>
+</html>

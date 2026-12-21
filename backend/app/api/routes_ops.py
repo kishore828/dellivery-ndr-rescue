@@ -1,0 +1,307 @@
+"""Operations console API: auth, overview, inbox, conversation detail,
+takeover, manual messaging, analytics, brand configuration."""
+from __future__ import annotations
+
+import hmac
+import secrets
+import time
+
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from .. import models
+from ..config import settings
+from ..conversation import orchestrator
+from ..db import get_db
+from ..ops import analytics
+from ..safety import masking
+from ..services import get_or_create_default_tenant
+
+router = APIRouter(prefix="/api/ops", tags=["ops"])
+
+# in-memory sessions (single-process deployment); signed with APP_SECRET
+_sessions: dict[str, float] = {}
+SESSION_TTL = 60 * 60 * 12
+
+
+def _client_hash(db: Session, conv: models.Conversation) -> str:
+    shipment = db.get(models.Shipment, conv.shipment_id)
+    return masking.mask_phone(shipment.customer_phone) if shipment else ""
+
+
+def require_auth(request_session: str | None) -> None:
+    if not request_session or _sessions.get(request_session, 0) < time.time():
+        raise HTTPException(status_code=401, detail="not authenticated")
+
+
+class LoginRequest(BaseModel):
+    username: str = "admin"
+    password: str
+
+
+@router.post("/login")
+def login(body: LoginRequest, response: Response):
+    ok_user = hmac.compare_digest(body.username, settings.admin_user)
+    ok_pass = hmac.compare_digest(body.password, settings.admin_password)
+    if not (ok_user and ok_pass):
+        raise HTTPException(status_code=401, detail="invalid credentials")
+    token = secrets.token_urlsafe(32)
+    _sessions[token] = time.time() + SESSION_TTL
+    response.set_cookie("ops_session", token, httponly=True, samesite="lax",
+                        max_age=SESSION_TTL)
+    return {"ok": True}
+
+
+@router.post("/logout")
+def logout(response: Response, ops_session: str | None = Cookie(default=None)):
+    _sessions.pop(ops_session or "", None)
+    response.delete_cookie("ops_session")
+    return {"ok": True}
+
+
+def auth_guard(ops_session: str | None = Cookie(default=None)) -> None:
+    require_auth(ops_session)
+
+
+@router.get("/overview")
+def overview(ops_session: str | None = Cookie(default=None), db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    tenant = get_or_create_default_tenant(db)
+    data = analytics.overview(db, tenant.id)
+    data["definitions"] = {
+        "total_ndrs": "shipments with ingested NDR events (this tenant)",
+        "pending": "NEW/AWAITING_CUSTOMER/COLLECTING_DETAILS/AWAITING_CONFIRMATION/"
+                   "ACTION_PENDING",
+        "rescued": "reattempt + address_update + prepaid (TMS-confirmed writes)",
+        "rescued_pct": "rescued / total conversations",
+        "median_resolution_min": "median(resolved_at - created_at), resolved only",
+        "estimated_savings_inr": "rescued*175 - (AI cost + 0.20/message)",
+        "scheduled_vs_delivered": "sandbox shows scheduled outcomes; final "
+                                  "delivery confirmation is not observable here",
+    }
+    return data
+
+
+class ShipmentFilters(BaseModel):
+    pass
+
+
+@router.get("/shipments")
+def list_shipments(ops_session: str | None = Cookie(default=None),
+                   query: str = "",
+                   status: str = "",
+                   reason: str = "",
+                   language: str = "",
+                   brand: str = "",
+                   date: str = "",
+                   escalation_queue: int = 0,
+                   page: int = 1,
+                   per_page: int = 20,
+                   db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    tenant = get_or_create_default_tenant(db)
+    q = select(models.Conversation).where(
+        models.Conversation.tenant_id == tenant.id)
+    cq = [models.Conversation.tenant_id == tenant.id]
+    if query:
+        like = f"%{query.strip()}%"
+        sub = select(models.Shipment.id).where(
+            models.Shipment.awb.like(like))
+        q = q.where(or_(models.Conversation.awb.like(like),
+                        models.Conversation.shipment_id.in_(sub)))
+    if status:
+        q = q.where(models.Conversation.state == status)
+    if reason:
+        q = q.where(models.Conversation.reason_code == reason)
+    if language:
+        q = q.where(models.Conversation.language == language)
+    if brand:
+        q = q.where(models.Conversation.brand == brand)
+    if date:
+        q = q.where(func.date(models.Conversation.created_at) == date)
+    if escalation_queue:
+        q = q.where(or_(models.Conversation.state == "ESCALATED",
+                        models.Conversation.human_takeover == True))  # noqa: E712
+    total = db.scalar(select(func.count()).select_from(q.subquery()))
+    rows = db.execute(q.order_by(models.Conversation.updated_at.desc())
+                      .offset((page - 1) * per_page).limit(per_page)
+                      ).scalars().all()
+    out = []
+    for conv in rows:
+        shp = db.get(models.Shipment, conv.shipment_id)
+        out.append({
+            "conversation_id": conv.id,
+            "awb": conv.awb,
+            "awb_masked": "…" + conv.awb[-4:],
+            "brand": conv.brand,
+            "reason_code": conv.reason_code,
+            "state": conv.state,
+            "outcome": conv.outcome,
+            "language": conv.language,
+            "customer": masking.mask_name(shp.customer_name) if shp else "",
+            "phone_masked": masking.mask_phone(shp.customer_phone) if shp else "",
+            "city": shp.addr_city if shp else "",
+            "next_attempt": (shp.next_attempt_date + " " + shp.next_attempt_slot)
+            if shp and shp.next_attempt_date else "",
+            "human_takeover": conv.human_takeover,
+            "created_at": conv.created_at.isoformat() + "Z",
+            "updated_at": conv.updated_at.isoformat() + "Z",
+        })
+    return {"total": total or 0, "page": page, "per_page": per_page,
+            "items": out}
+
+
+@router.get("/conversations/{conv_id}")
+def conversation_detail(conv_id: str, ops_session: str | None = Cookie(default=None),
+                        db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    conv = db.get(models.Conversation, conv_id)
+    if conv is None:
+        raise HTTPException(404, "conversation not found")
+    tenant = get_or_create_default_tenant(db)
+    if conv.tenant_id != tenant.id:
+        raise HTTPException(403, "tenant isolation")   # tenant isolation
+    shp = db.get(models.Shipment, conv.shipment_id)
+    msgs = db.execute(select(models.Message).where(
+        models.Message.conversation_id == conv.id)
+        .order_by(models.Message.seq)).scalars().all()
+    timeline = db.execute(select(models.TimelineEvent).where(
+        models.TimelineEvent.conversation_id == conv.id)
+        .order_by(models.TimelineEvent.seq, models.TimelineEvent.created_at)
+        ).scalars().all()
+    actions = db.execute(select(models.ActionExecution).where(
+        models.ActionExecution.conversation_id == conv.id)).scalars().all()
+    jobs = db.execute(select(models.ReminderJob).where(
+        models.ReminderJob.conversation_id == conv.id)).scalars().all()
+    return {
+        "conversation_id": conv.id,
+        "state": conv.state,
+        "outcome": conv.outcome,
+        "language": conv.language,
+        "reason_code": conv.reason_code,
+        "human_takeover": conv.human_takeover,
+        "opted_out": conv.opted_out,
+        "pending_action": conv.pending_action,
+        "collected": conv.collected,
+        "shipment": {
+            "awb": conv.awb,
+            "awb_masked": "…" + conv.awb[-4:],
+            "brand": conv.brand,
+            "status": shp.status if shp else "",
+            "payment_mode": shp.payment_mode if shp else "",
+            "cod_amount": shp.cod_amount if shp else 0,
+            "customer_name_masked": masking.mask_name(shp.customer_name)
+            if shp else "",
+            "phone_masked": masking.mask_phone(shp.customer_phone) if shp else "",
+            "address": {"line1": shp.addr_line1 if shp else "",
+                        "city": shp.addr_city if shp else "",
+                        "pincode": shp.addr_pincode if shp else ""},
+            "next_attempt": {"date": shp.next_attempt_date if shp else "",
+                             "slot": shp.next_attempt_slot if shp else ""},
+            "payment_link": shp.payment_link if shp else "",
+            "tms_synced_at": (shp.tms_status_synced_at.isoformat() + "Z")
+            if shp and shp.tms_status_synced_at else None,
+        },
+        "messages": [{"id": m.id, "role": m.role, "text": m.text,
+                      "created_at": m.created_at.isoformat() + "Z"} for m in msgs],
+        "timeline": [{"id": t.id, "event": t.event, "detail": t.detail,
+                      "created_at": t.created_at.isoformat() + "Z",
+                      "data": t.data} for t in timeline],
+        "actions": [{"id": a.id, "type": a.action_type, "status": a.status,
+                     "attempts": a.attempts,
+                     "key": a.idempotency_key[:8],
+                     "payload_masked": masking.mask_payload_for_response(a.payload),
+                     "last_error": a.last_error,
+                     "created_at": a.created_at.isoformat() + "Z"}
+                    for a in actions],
+        "reminder_jobs": [{"kind": j.kind, "status": j.status,
+                           "run_at": j.run_at.isoformat() + "Z"} for j in jobs],
+    }
+
+
+class ManualMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/conversations/{conv_id}/takeover")
+def takeover(conv_id: str, ops_session: str | None = Cookie(default=None),
+             db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    if not orchestrator.human_takeover(db, conv_id):
+        raise HTTPException(400, "cannot take over")
+    return {"ok": True}
+
+
+@router.post("/conversations/{conv_id}/release")
+def release(conv_id: str, ops_session: str | None = Cookie(default=None),
+            db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    if not orchestrator.release_to_agent(db, conv_id):
+        raise HTTPException(400, "cannot release")
+    return {"ok": True}
+
+
+@router.post("/conversations/{conv_id}/manual")
+def manual(conv_id: str, body: ManualMessage, ops_session: str | None = Cookie(default=None),
+           db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    tenant = get_or_create_default_tenant(db)
+    ok = orchestrator.send_manual_message(db, tenant, conv_id, body.text)
+    if not ok:
+        raise HTTPException(400, "cannot send (opted out or unknown)")
+    return {"ok": True}
+
+
+@router.get("/analytics")
+def analytics_view(ops_session: str | None = Cookie(default=None),
+                   db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    tenant = get_or_create_default_tenant(db)
+    return analytics.analytics(db, tenant.id)
+
+
+class BrandUpdate(BaseModel):
+    tone: str | None = None
+    languages: str | None = None
+    allowed_actions: str | None = None
+    reminder_after_min: int | None = Field(default=None, ge=1, le=10080)
+    escalate_after_min: int | None = Field(default=None, ge=1, le=10080)
+
+
+@router.get("/brands")
+def list_brands(ops_session: str | None = Cookie(default=None), db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    tenant = get_or_create_default_tenant(db)
+    rows = db.execute(select(models.Brand).where(
+        models.Brand.tenant_id == tenant.id).order_by(models.Brand.name)
+        ).scalars().all()
+    return {"items": [{"id": b.id, "name": b.name, "tone": b.tone,
+                       "languages": b.languages,
+                       "allowed_actions": b.allowed_actions,
+                       "reminder_after_min": b.reminder_after_min,
+                       "escalate_after_min": b.escalate_after_min}
+                      for b in rows]}
+
+
+@router.put("/brands/{brand_id}")
+def update_brand(brand_id: int, body: BrandUpdate,
+                 ops_session: str | None = Cookie(default=None), db: Session = Depends(get_db)):
+    auth_guard(ops_session)
+    tenant = get_or_create_default_tenant(db)
+    brand = db.get(models.Brand, brand_id)
+    if brand is None or brand.tenant_id != tenant.id:
+        raise HTTPException(404, "brand not found")
+    for field in ("tone", "languages", "allowed_actions", "reminder_after_min",
+                  "escalate_after_min"):
+        val = getattr(body, field)
+        if val is not None:
+            setattr(brand, field, val)
+    db.commit()
+    return {"ok": True, "brand": {"id": brand.id, "name": brand.name,
+                                  "tone": brand.tone,
+                                  "languages": brand.languages,
+                                  "allowed_actions": brand.allowed_actions,
+                                  "reminder_after_min": brand.reminder_after_min,
+                                  "escalate_after_min": brand.escalate_after_min}}

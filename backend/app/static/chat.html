@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dellivery chat</title>
+<link rel="stylesheet" href="/chat-static/styles.css">
+<style>
+  body { background: #3a4374; display: flex; justify-content: center; }
+  .phone {
+    width: min(100%, 430px); min-height: 100dvh; display: flex; flex-direction: column;
+    background: var(--paper); box-shadow: 0 0 40px rgba(0,0,0,.35);
+  }
+  .chat-header {
+    background: var(--brand); color: #fff; padding: 12px 16px;
+    display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5;
+  }
+  .avatar {
+    width: 38px; height: 38px; border-radius: 50%; background: var(--brand-accent);
+    display: flex; align-items: center; justify-content: center; font-weight: 800;
+    color: #fff; flex: none;
+  }
+  .chat-header .who { min-width: 0; }
+  .chat-header .name { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-header .sub { font-size: 0.72rem; color: #c9cee4; }
+  .chat-header .sub .dot { color: var(--brand-accent); font-weight: 700; }
+  .chat-header a.home { margin-left: auto; color: #c9cee4; font-size: 0.8rem; text-decoration: none; flex: none; }
+
+  .messages {
+    flex: 1; overflow-y: auto; padding: 14px 12px 8px;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(238,150,75,0.05) 0 8px, transparent 8px),
+      radial-gradient(circle at 70% 60%, rgba(35,41,70,0.04) 0 10px, transparent 10px),
+      var(--paper);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .row { display: flex; }
+  .row.agent { justify-content: flex-start; }
+  .row.me, .row.human_agent { justify-content: flex-end; }
+  .bubble {
+    max-width: 82%; padding: 8px 12px 6px; border-radius: 16px;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.08); position: relative;
+    font-size: clamp(0.9rem, 2.6vw, 0.98rem); overflow-wrap: anywhere; white-space: pre-wrap;
+  }
+  .row.agent .bubble { background: var(--bubble-in); border-top-left-radius: 4px; }
+  .row.me .bubble { background: var(--bubble-out); border-top-right-radius: 4px; }
+  .row.human_agent .bubble { background: #e7ecfb; border-top-right-radius: 4px; }
+  .bubble .meta { display: flex; gap: 6px; justify-content: flex-end; align-items: center;
+                  font-size: 0.64rem; color: var(--ink-soft); margin-top: 4px; }
+  .bubble .tick { color: var(--ok); font-weight: 700; }
+  .paylink { display: inline-block; margin-top: 6px; padding: 7px 12px; border-radius: 9px;
+             background: #e2f3ea; color: #1d6b47; font-weight: 600; font-size: 0.82rem;
+             text-decoration: none; border: 1px solid #bfe4cf; }
+
+  .starter { margin: auto; max-width: 92%; }
+  .starter .card { text-align: center; }
+  .starter select { width: 100%; margin: 4px 0 10px; }
+  .starter h2 { font-size: 1.05rem; margin: 4px 0; }
+
+  .composer {
+    display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid var(--line); position: sticky; bottom: 0;
+  }
+  .composer input {
+    flex: 1; border-radius: 22px; padding: 11px 16px; font-size: 1rem; min-width: 0;
+  }
+  .composer .send {
+    width: 44px; height: 44px; border-radius: 50%; border: none; flex: none;
+    background: var(--brand-accent); color: #fff; font-size: 1.1rem; cursor: pointer;
+  }
+  .composer .send:disabled { opacity: 0.5; }
+  .typing { display: inline-flex; gap: 4px; align-items: center; padding: 10px 14px;
+            background: var(--bubble-in); border-radius: 16px; border-bottom-left-radius: 4px;
+            box-shadow: 0 1px 1px rgba(0,0,0,0.08); }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-soft);
+              animation: blink 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay: .2s; }
+  .typing i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  .banner { padding: 8px 14px; font-size: 0.8rem; color: #8c2f2f; background: #fbe3e3; text-align: center; }
+  .langbar { display: flex; gap: 6px; padding: 8px 12px; background:#fff; border-top:1px solid var(--line); flex-wrap: wrap; }
+  .langbar button { border: 1px solid var(--line); background:#faf7f0; border-radius: 999px;
+                    font-size: 0.75rem; padding: 4px 10px; cursor: pointer; }
+  .langbar button:hover { background: var(--bubble-out); }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="chat-header">
+    <div class="avatar">D</div>
+    <div class="who">
+      <div class="name" id="hdrName">Dellivery Support</div>
+      <div class="sub" id="hdrSub"><span class="dot">●</span> online</div>
+    </div>
+    <a class="home" href="/">pilot home</a>
+  </div>
+
+  <div class="banner" id="banner" style="display:none;"></div>
+
+  <div class="messages" id="messages">
+    <div class="starter" id="starter">
+      <div class="card">
+        <h2>Sandbox demo — start a conversation</h2>
+        <p class="muted" style="margin:6px 0 10px;">Creates a fresh NDR in the TMS sandbox and
+        opens a real agent conversation. Nothing here is faked.</p>
+        <label class="muted" for="selReason">Failure scenario</label>
+        <select id="selReason">
+          <option value="CUSTOMER_NOT_REACHABLE">Customer not reachable</option>
+          <option value="ADDRESS_ISSUE">Wrong / incomplete address</option>
+          <option value="FUTURE_DELIVERY_REQUESTED">Customer asked for later delivery</option>
+          <option value="COD_NOT_READY">Cash not ready (COD)</option>
+          <option value="CUSTOMER_REFUSED">Refused delivery</option>
+        </select>
+        <label class="muted" for="selLang">Customer language</label>
+        <select id="selLang">
+          <option value="en">English</option>
+          <option value="hinglish">Hinglish (Roman)</option>
+          <option value="hi">हिंदी</option>
+          <option value="ta">தமிழ்</option>
+        </select>
+        <button class="btn" id="btnStart" style="width:100%;margin-top:10px;">Start chat</button>
+        <p class="muted" style="margin-top:10px;font-size:0.75rem;">
+          Or reopen a conversation via the token link from the ops console.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="langbar" id="langbar" style="display:none;">
+    <button data-l="en">English</button>
+    <button data-l="hinglish">Hinglish</button>
+    <button data-l="hi">हिंदी</button>
+    <button data-l="ta">தமிழ்</button>
+    <span class="muted" style="margin-left:auto;font-size:0.68rem;align-self:center;">
+      tap to prefill</span>
+  </div>
+
+  <div class="composer" id="composer" style="display:none;">
+    <input id="input" placeholder="Type a message…" autocomplete="off"
+           aria-label="Message">
+    <button class="send" id="btnSend" aria-label="Send">➤</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const state = { token: null, lastId: 0, sending: false, pollTimer: null, stopped: false };
+  const PREFILL = {
+    "en": { "CUSTOMER_NOT_REACHABLE": "Day after tomorrow, evening please",
+            "ADDRESS_ISSUE": "The address is wrong. It is Flat 302, Shanti Apartments, Sector 21, near SBI ATM, pincode 560038",
+            "FUTURE_DELIVERY_REQUESTED": "I was travelling. Deliver tomorrow in the morning please",
+            "COD_NOT_READY": "I did not have cash. Can I pay online instead?",
+            "CUSTOMER_REFUSED": "I never ordered this. Cancel it." },
+    "hinglish": { "CUSTOMER_NOT_REACHABLE": "Parso subah theek hai",
+                  "ADDRESS_ISSUE": "Address galat hai. B-17, Green Park Extension, Reliance Fresh ke paas, pincode 110016",
+                  "FUTURE_DELIVERY_REQUESTED": "Kal dopahar mein aa jao",
+                  "COD_NOT_READY": "Cash nahi tha. UPI link bhej do",
+                  "CUSTOMER_REFUSED": "Maine order hi nahi kiya. Cancel karo" },
+    "hi": { "CUSTOMER_NOT_REACHABLE": "परसों शाम में आ जाइए।",
+            "ADDRESS_ISSUE": "पता गलत है। Plot 9, Lane 4, Shivaji Colony, SBI ATM के पास, पिनकोड 110016",
+            "FUTURE_DELIVERY_REQUESTED": "कल दोपहर में आइए।",
+            "COD_NOT_READY": "नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?",
+            "CUSTOMER_REFUSED": "अब नहीं चाहिए, वापस ले जाइए।" },
+    "ta": { "CUSTOMER_NOT_REACHABLE": "நாளை மாலை வாருங்கள்.",
+            "ADDRESS_ISSUE": "முகவரி தவறு. Plot 9, Lane 4, Shivaji Colony, Government school அருகில், பின்கோடு 600020",
+            "FUTURE_DELIVERY_REQUESTED": "நாளை காலை வாருங்கள்.",
+            "COD_NOT_READY": "பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?",
+            "CUSTOMER_REFUSED": "நான் இதை ஆர்டர் செய்யவில்லை. ரத்து செய்யுங்கள்." }
+  };
+
+  function banner(msg) { const b = $("banner"); if (!msg) { b.style.display = "none"; return; }
+    b.textContent = msg; b.style.display = "block"; }
+
+  function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+  function fmtTime(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function addBubble(role, text, created, meta) {
+    const starter = $("starter");
+    if (starter) starter.remove();
+    $("langbar").style.display = "flex";
+    $("composer").style.display = "flex";
+    const row = document.createElement("div");
+    row.className = "row " + (role === "customer" ? "me" : role);
+    let inner = esc(text);
+    if (meta && meta.payment_link) {
+      // the payment link is surfaced as a safe button (TMS-issued only)
+      const m = text.match(/https?:\/\/\S+/);
+      if (m) inner = inner.replace(m[0],
+        `<a class="paylink" href="${esc(m[0])}" target="_blank" rel="noopener noreferrer">Pay securely ↗</a>`);
+    }
+    const ticks = role === "customer" ? '<span class="tick">✓✓</span>' : "";
+    row.innerHTML = `<div class="bubble">${inner}<div class="meta">${fmtTime(created)} ${ticks}</div></div>`;
+    $("messages").appendChild(row);
+    $("messages").scrollTop = $("messages").scrollHeight;
+  }
+
+  function showTyping() {
+    const t = document.createElement("div");
+    t.className = "row agent"; t.id = "typingRow";
+    t.innerHTML = '<div class="typing"><i></i><i></i><i></i></div>';
+    $("messages").appendChild(t);
+    $("messages").scrollTop = $("messages").scrollHeight;
+  }
+  function hideTyping() { const t = $("typingRow"); if (t) t.remove(); }
+
+  function setHeader(conv) {
+    $("hdrName").textContent = (conv.brand || "Dellivery") + " Support";
+    $("hdrSub").innerHTML = `<span class="dot">●</span> online · AWB ${esc(conv.awb_masked)} · ${esc(conv.reason_code.replaceAll("_", " ").toLowerCase())}`;
+  }
+
+  function applyConv(conv) {
+    setHeader(conv);
+    state.stopped = conv.opted_out || ["RESOLVED","CLOSED","REFUSED","OPTED_OUT","ESCALATED"].includes(conv.state);
+    for (const m of conv.messages) {
+      if (m.id > state.lastId) { state.lastId = m.id; addBubble(m.role, m.text, m.created_at, m.meta); }
+    }
+    if (state.stopped) {
+      const note = document.createElement("div");
+      note.className = "starter"; note.style.textAlign = "center";
+      note.innerHTML = `<div class="card"><b>Conversation closed.</b><br>
+        <span class="muted">${conv.opted_out ? "Customer opted out — no further messages will be sent." : "State: " + esc(conv.state) + (conv.outcome ? " · outcome: " + esc(conv.outcome) : "")}</span></div>`;
+      $("messages").appendChild(note);
+      $("composer").style.display = "none";
+    }
+  }
+
+  async function poll() {
+    if (!state.token || state.sending) return;
+    try {
+      const r = await fetch(`/api/chat/${state.token}/messages?since=${state.lastId}`);
+      if (r.status === 404) { banner("Conversation not found."); return; }
+      const data = await r.json();
+      let fresh = false;
+      for (const m of data.messages) {
+        if (m.id > state.lastId) { state.lastId = m.id; addBubble(m.role, m.text, m.created_at, m.meta); fresh = true; }
+      }
+      if (data.opted_out && !state.stopped) { state.stopped = true; location.reload(); }
+    } catch (e) { /* transient network error; poll again */ }
+  }
+
+  async function send() {
+    const input = $("input");
+    const text = input.value.trim();
+    if (!text || !state.token || state.sending) return;
+    input.value = "";
+    state.sending = true;
+    $("btnSend").disabled = true;
+    addBubble("customer", text, new Date().toISOString());
+    showTyping();
+    try {
+      const r = await fetch(`/api/chat/${state.token}/messages`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }) });
+      if (!r.ok) { banner("Could not send — try again."); }
+      await poll();
+    } catch (e) { banner("Network error — check connection."); }
+    await new Promise(res => setTimeout(res, 500)); // brief typing beat
+    hideTyping();
+    state.sending = false;
+    $("btnSend").disabled = false;
+    input.focus();
+  }
+
+  async function start() {
+    $("btnStart").disabled = true;
+    $("btnStart").textContent = "Creating NDR…";
+    try {
+      const r = await fetch("/api/chat/demo", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason_code: $("selReason").value,
+                               language: $("selLang").value }) });
+      if (!r.ok) { const d = await r.json().catch(() => ({}));
+        banner(d.detail || "Could not start the demo — try again."); return; }
+      const conv = await r.json();
+      location.hash = "tok=" + (conv.token || conv.conversation_id);
+      state.token = conv.token || conv.conversation_id;
+      applyConv(conv);
+    } finally {
+      $("btnStart").disabled = false;
+      $("btnStart").textContent = "Start chat";
+    }
+  }
+
+  // token from URL hash (ops console deep links)
+  const mHash = location.hash.match(/tok=([A-Za-z0-9_\-]+)/);
+  if (mHash) {
+    state.token = mHash[1];
+    fetch(`/api/chat/${state.token}`).then(r => r.ok ? r.json() : null).then(conv => {
+      if (conv) applyConv(conv); else banner("Conversation not found.");
+    });
+  }
+
+  $("btnStart").addEventListener("click", start);
+  $("btnSend").addEventListener("click", send);
+  $("input").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+  for (const btn of document.querySelectorAll("#langbar button")) {
+    btn.addEventListener("click", () => {
+      const reason = $("selReason") ? $("selReason").value : "CUSTOMER_NOT_REACHABLE";
+      const pre = PREFILL[btn.dataset.l];
+      $("input").value = (pre && pre[reason]) || "";
+      $("input").focus();
+    });
+  }
+  state.pollTimer = setInterval(poll, 2000);
+})();
+</script>
+</body>
+</html>

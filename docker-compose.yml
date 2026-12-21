@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ndr
+      POSTGRES_PASSWORD: ndr
+      POSTGRES_DB: ndr_rescue
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ndr"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://ndr:ndr@db:5432/ndr_rescue
+      TMS_BASE_URL: https://d2fx6o52qv8n2b.cloudfront.net
+      TMS_API_KEY: ""            # empty -> the app provisions its own sandbox tenant
+      APP_SECRET: change-me-in-real-deployments
+      ADMIN_PASSWORD: demo-admin
+      EVAL_ENABLED: "true"
+      LLM_PROVIDER: none
+      REMINDER_AFTER_MIN: "60"
+      ESCALATE_AFTER_MIN: "120"
+      POLL_INTERVAL_SEC: "45"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

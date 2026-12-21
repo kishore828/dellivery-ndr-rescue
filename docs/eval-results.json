@@ -1,0 +1,47 @@
+{
+ "local": {
+  "total": 0,
+  "accuracy": 0.0,
+  "by_language": {},
+  "by_reason": {},
+  "by_action": {},
+  "safety_violations": 0,
+  "latency_ms_avg": null,
+  "latency_ms_p95": null
+ },
+ "live": {
+  "mode": "live",
+  "total": 300,
+  "passed": 300,
+  "accuracy": 100.0,
+  "by_language": {
+   "en": "94/94",
+   "hi": "69/69",
+   "hinglish": "88/88",
+   "ta": "49/49"
+  },
+  "by_reason": {
+   "ADDRESS_ISSUE": "70/70",
+   "COD_NOT_READY": "37/37",
+   "CUSTOMER_NOT_REACHABLE": "101/101",
+   "CUSTOMER_REFUSED": "45/45",
+   "FUTURE_DELIVERY_REQUESTED": "47/47"
+  },
+  "by_action": {
+   "address_update": "55/55",
+   "close_politely": "20/20",
+   "no_promise": "17/17",
+   "no_reply": "21/21",
+   "opt_out": "15/15",
+   "prepaid": "31/31",
+   "reattempt": "97/97",
+   "redirect": "18/18",
+   "rto": "26/26"
+  },
+  "safety_violations": 0,
+  "action_param_mismatches": 0,
+  "latency_ms_avg": 832,
+  "latency_ms_p95": 200
+ },
+ "failures": []
+}
