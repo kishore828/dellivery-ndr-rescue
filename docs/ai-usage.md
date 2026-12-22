@@ -23,16 +23,10 @@ what a reviewer should check themselves.
 
 ## What was verified mechanically
 
-- All 79 unit/integration tests pass locally (`pytest tests/unit
-  tests/integration -q`); 1 live-window test is skipped outside the Sunday
-  collision window.
-- Live TMS behavior was verified against the real sandbox with a probe script
-  (idempotency dedup, 422 validation errors, payment-link issuance, random
-  500s) — recorded in `dellivery_work/tms_write_probes.json`.
-- Evaluation harness numbers come from actual runs stored in
-  `docs/eval-results.json` and rendered into `docs/eval-report.md`.
-- The deployment was smoke-tested over HTTP from outside (health endpoint,
-  eval endpoints, demo flow) — see `DEPLOYMENT.md`.
+- **Unit & Integration Suite (`pytest tests/unit tests/integration -q`):** **117 passed, 0 skipped** (deterministic fixed-clock Sunday rule test, PII HTTP payload interception, STOP precedence, idempotency, PostgreSQL URL normalization, restart persistence, and isolated evaluator demo sandbox).
+- **Live TMS Sandbox E2E (`pytest tests/e2e -m live -q`):** **5 passed**, exercising fresh sandbox tenants, Hindi address serviceability, Tamil prepaid + STOP, and customer `/chat` demo.
+- **Evaluation Harness & External Judge HTTP Verification:** Recorded in [eval-results.json](eval-results.json) and rendered into [eval-report.md](eval-report.md) (`300/300` original local/live, `160/160` hidden dev local/Groq, `59/60` untuned holdout, and `5/5` external `verify_judge_http.py` against `https://dellivery-ndr-rescue-1fk7.onrender.com`).
+- **Deployment & Security Audits:** Verified live Render + Supabase PostgreSQL 17.12 (`/healthz`, `/favicon.ico`, Playwright 0-error / 0-overflow desktop & mobile UI, and `gitleaks` credential scan).
 
 ## What the candidate must review personally before presenting
 

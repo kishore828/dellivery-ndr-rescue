@@ -8,13 +8,13 @@
 ## Stakeholders and users
 - **Ritu (Ops head):** Rescue KPI dashboard, per-shipment explainability, cost/rescued ≤ INR 10, finance ROI.
 - **Fatima (Desk lead, 40 agents):** Live inbox, timeline visibility, seamless human takeover and release.
-- **Karan (TMS engineer):** Owns sandbox TMS (30 req/min/key limit, dropped webhooks, random 500s, idempotency).
-- **Customers:** Multilingual replies — English, Hindi (Devanagari), Hinglish, Tamil; occasional refusals/abuse.
-- **Legal & Brands (10 pilot brands):** Mask PII before external AI calls; permanent STOP compliance; no unauthorized discounts/refunds (Wakefit, boAt, Lenskart Lite, Mamaearth, Plum, Sugar, Snitch, Souled Store, Bewakoof, Bombay Shaving Co).
+- **Karan (TMS engineer):** Owns sandbox TMS (50/page NDR feed, 30 req/min/key limit, dropped webhooks, random 500s, `Idempotency-Key` dedup, pincode check API, `/opt-out` API).
+- **Customers:** Multilingual replies — English, Hindi (Devanagari), Hinglish, Tamil; occasional abuse (polite close) or "never ordered / brother ordered" refusals (mark RTO without arguing).
+- **Legal & Brands (10 pilot brands):** Mask PII before external AI calls; STOP calls TMS `/opt-out` and halts contact; never offer discounts/refunds (Wakefit, boAt, Lenskart Lite, Mamaearth, Plum, Sugar, Snitch, Souled Store, Bewakoof, Bombay Shaving Co).
 
 ## Workflow: manual vs. automated
-- **Current manual:** Courier NDR -> spreadsheet -> late cold call (~65% unreachable) -> manual TMS re-entry after RTO booking -> repeated calls and unlogged promises.
-- **Proposed automated:** Webhook + 45s paginated TMS poller (deduped on `ndr_id`) -> instant multilingual chat outreach -> hybrid NLU (deterministic + PII-masked Groq/Gemini refinement) -> deterministic rules validate IST dates (today..+3d, no Sundays), slots (`morning`/`afternoon`/`evening`), 6-digit serviceability & explicit consent -> idempotent TMS writes (`Idempotency-Key` + read-back reconciliation) -> max 1 reminder, then human escalation.
+- **Current manual:** Courier NDR -> spreadsheet -> late cold call (~65% unreachable) -> manual TMS re-entry after RTO booking -> repeated calls and unlogged discount promises.
+- **Proposed automated:** Webhook + 45s paginated TMS poller (50/page, deduped on `ndr_id`) -> instant multilingual chat outreach -> hybrid NLU (deterministic + PII-masked Groq/Gemini refinement) -> deterministic rules validate IST dates (today..+3d, no Sundays), slots (`morning`/`afternoon`/`evening`), address (house/flat no., landmark & live 6-digit pincode serviceability check), TMS payment-link switch & explicit consent -> idempotent TMS writes (`Idempotency-Key` + read-back reconciliation) -> max 1 reminder, then human escalation.
 
 ## Business success metrics (4-week pilot)
 Cut RTO 31% -> **<24%**; re-attempt success **>70%**; median resolution **<2h**; cost/rescued **≤ INR 10**; <30m first contact. All dashboard denominators follow `docs/metrics.md`; sandbox metrics label scheduled outcomes (`rescued != final delivery`).
