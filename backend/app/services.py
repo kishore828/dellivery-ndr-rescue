@@ -157,6 +157,177 @@ def seed_brands(db: Session, tenant: models.Tenant):
     db.flush()
 
 
+def get_or_create_eval_demo_tenant(db: Session) -> models.Tenant:
+    """Isolated synthetic sandbox tenant for evaluator 'Explore Demo Dashboard'.
+
+    Never holds a real TMS API key, never touches the production default tenant
+    or judge tenants, and uses synthetic masked sandbox shipments only.
+    """
+    t = db.execute(
+        select(models.Tenant).where(models.Tenant.tms_key_hash == "eval_demo_sandbox")
+    ).scalar_one_or_none()
+    if t is None:
+        t = models.Tenant(
+            id="tnt_eval_demo",
+            name="eval-demo-sandbox",
+            is_judge=True,
+            tms_key_hash="eval_demo_sandbox",
+            tms_api_key_enc="",
+        )
+        db.add(t)
+        db.flush()
+    seed_brands(db, t)
+    _seed_eval_demo_data(db, t)
+    db.commit()
+    return t
+
+
+def _seed_eval_demo_data(db: Session, tenant: models.Tenant) -> None:
+    """Populate realistic synthetic NDR shipments/conversations once for demo."""
+    existing = db.execute(
+        select(models.Shipment.id).where(models.Shipment.tenant_id == tenant.id)
+    ).scalars().first()
+    if existing:
+        return
+
+    from datetime import timedelta
+    from .tms.actions import idempotency_key_for
+
+    now = models.utcnow()
+    samples = [
+        ("AWBDEMO0001", "Wakefit", "CUSTOMER_NOT_REACHABLE", "en", "AWAITING_CUSTOMER", "",
+         "Aarav Sharma", "9000000001", "Bengaluru", "560038", "NDR", "COD", 1499.0, False, False),
+        ("AWBDEMO0002", "boAt", "ADDRESS_ISSUE", "hi", "RESOLVED", "address_update",
+         "Priya Verma", "9000000002", "New Delhi", "110016", "ADDRESS_UPDATED", "COD", 899.0, False, False),
+        ("AWBDEMO0003", "Lenskart Lite", "COD_NOT_READY", "ta", "RESOLVED", "prepaid",
+         "Karthik Raja", "9000000003", "Chennai", "600001", "PREPAID_PENDING", "PREPAID_PENDING", 1299.0, False, False),
+        ("AWBDEMO0004", "Snitch", "FUTURE_DELIVERY_REQUESTED", "hinglish", "AWAITING_CONFIRMATION", "",
+         "Rohan Mehta", "9000000004", "Mumbai", "400013", "NDR", "COD", 1699.0, False, False),
+        ("AWBDEMO0005", "Plum", "CUSTOMER_NOT_REACHABLE", "en", "HUMAN_TAKEOVER", "",
+         "Neha Kapoor", "9000000005", "Pune", "411001", "NDR", "COD", 649.0, True, False),
+        ("AWBDEMO0006", "Sugar Cosmetics", "CUSTOMER_REFUSED", "hinglish", "REFUSED", "rto",
+         "Ananya Gupta", "9000000006", "Jaipur", "302001", "RTO_CONFIRMED", "COD", 799.0, False, False),
+        ("AWBDEMO0007", "The Souled Store", "CUSTOMER_NOT_REACHABLE", "en", "ESCALATED", "no_reply",
+         "Vikram Joshi", "9000000007", "Hyderabad", "500081", "NDR", "COD", 999.0, False, False),
+        ("AWBDEMO0008", "Bewakoof", "FUTURE_DELIVERY_REQUESTED", "ta", "OPTED_OUT", "opt_out",
+         "Divya Sundar", "9000000008", "Coimbatore", "641002", "OPTED_OUT", "COD", 549.0, False, True),
+        ("AWBDEMO0009", "Mamaearth", "ADDRESS_ISSUE", "hi", "COLLECTING_DETAILS", "",
+         "Suresh Yadav", "9000000009", "Lucknow", "226001", "NDR", "COD", 449.0, False, False),
+        ("AWBDEMO0010", "Bombay Shaving Co", "COD_NOT_READY", "en", "RESOLVED", "reattempt",
+         "Kabir Malhotra", "9000000010", "Gurugram", "122001", "REATTEMPT_SCHEDULED", "COD", 1199.0, False, False),
+    ]
+
+    for idx, (awb, brand, reason, lang, state, outcome, cname, cphone,
+              city, pin, shp_status, pay_mode, cod, takeover, opted) in enumerate(samples, start=1):
+        created = now - timedelta(minutes=180 - idx * 12)
+        resolved_at = (created + timedelta(minutes=14)) if outcome in ("reattempt", "address_update", "prepaid", "rto") else None
+        shp = models.Shipment(
+            id=f"shp_demo_{idx:02d}",
+            tenant_id=tenant.id,
+            awb=awb,
+            brand=brand,
+            status=shp_status,
+            payment_mode=pay_mode,
+            cod_amount=cod,
+            customer_name=cname,
+            customer_phone=cphone,
+            preferred_language=lang,
+            addr_line1=f"Plot {10 + idx}, Demo Street",
+            addr_landmark="Near Metro Pillar",
+            addr_city=city,
+            addr_pincode=pin,
+            next_attempt_date="2026-12-23" if outcome == "reattempt" else "",
+            next_attempt_slot="evening" if outcome == "reattempt" else "",
+            payment_link="https://pay.sandbox.dellivery.example/demo" if pay_mode == "PREPAID_PENDING" else "",
+            opted_out=opted,
+        )
+        db.add(shp)
+        db.flush()
+
+        conv = models.Conversation(
+            id=f"cnv_demo_{idx:02d}",
+            tenant_id=tenant.id,
+            shipment_id=shp.id,
+            awb=awb,
+            brand=brand,
+            reason_code=reason,
+            state=state,
+            language=lang,
+            outcome=outcome,
+            human_takeover=takeover,
+            opted_out=opted,
+            chat_token=f"tok_demo_{idx:02d}",
+            contact_sent_at=created + timedelta(minutes=1),
+            last_customer_at=created + timedelta(minutes=4) if state != "ESCALATED" else None,
+            last_agent_at=created + timedelta(minutes=5),
+            resolved_at=resolved_at,
+            created_at=created,
+            updated_at=created + timedelta(minutes=15),
+        )
+        db.add(conv)
+        db.flush()
+
+        db.add(models.NdrEvent(
+            tenant_id=tenant.id,
+            ndr_id=f"ndr_demo_{idx:02d}",
+            awb=awb,
+            reason_code=reason,
+            courier_remark="Synthetic demo NDR event",
+            attempt_no=1,
+            attempted_at=created.isoformat() + "Z",
+        ))
+        db.add_all([
+            models.Message(
+                conversation_id=conv.id, seq=1, role="agent", language=lang,
+                text=f"Hello! This is {brand} delivery support regarding synthetic demo order {awb}.",
+                created_at=created + timedelta(minutes=1),
+            ),
+            models.TimelineEvent(
+                tenant_id=tenant.id, shipment_id=shp.id, conversation_id=conv.id, seq=1,
+                event="NDR_RECEIVED", detail=f"reason={reason} brand={brand}",
+                created_at=created,
+            ),
+            models.TimelineEvent(
+                tenant_id=tenant.id, shipment_id=shp.id, conversation_id=conv.id, seq=2,
+                event="OUTREACH_SENT", detail=f"lang={lang}",
+                created_at=created + timedelta(minutes=1),
+            ),
+        ])
+        if state != "ESCALATED":
+            db.add(models.Message(
+                conversation_id=conv.id, seq=2, role="customer", language=lang,
+                text="Please reschedule to tomorrow evening." if lang == "en" else f"Synthetic {lang} customer reply.",
+                created_at=created + timedelta(minutes=4),
+            ))
+        if outcome in ("reattempt", "address_update", "prepaid", "rto"):
+            act_type = "address" if outcome == "address_update" else outcome
+            payload = {"awb": awb, "demo": True}
+            db.add(models.ActionExecution(
+                id=f"act_demo_{idx:02d}",
+                tenant_id=tenant.id,
+                conversation_id=conv.id,
+                shipment_id=shp.id,
+                awb=awb,
+                action_type=act_type,
+                payload=payload,
+                idempotency_key=idempotency_key_for(tenant.id, awb, act_type, payload),
+                status="succeeded",
+                attempts=1,
+                confirmed_at=resolved_at,
+                created_at=created + timedelta(minutes=10),
+            ))
+            db.add(models.TimelineEvent(
+                tenant_id=tenant.id, shipment_id=shp.id, conversation_id=conv.id, seq=3,
+                event="TMS_ACTION_SUCCEEDED", detail=f"action={act_type} synthetic demo write",
+                created_at=resolved_at,
+            ))
+        if state == "AWAITING_CUSTOMER":
+            db.add(models.ReminderJob(
+                conversation_id=conv.id, tenant_id=tenant.id, kind="reminder",
+                run_at=created + timedelta(minutes=60), status="pending",
+            ))
+
+
 def ensure_demo_tenant() -> models.Tenant | None:
     """Startup helper: make sure the default tenant exists with a usable key."""
     from .db import session_scope

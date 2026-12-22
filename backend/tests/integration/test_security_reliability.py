@@ -709,5 +709,60 @@ class TestFinalHardeningRegressions:
             assert s.get(models.Conversation, "cnv_r2").opted_out is True
         eng2.dispose()
 
+    def test_evaluator_demo_dashboard_isolated_from_production(self, wired_client):
+        client, _, prod_conv_id, _ = seed_and_ingest(wired_client, awb="DLVPROD999", brand="Wakefit")
+        with session_scope() as db:
+            t_prod = get_or_create_default_tenant(db)
+            prod_brand = db.execute(select(models.Brand).where(
+                models.Brand.tenant_id == t_prod.id, models.Brand.name == "Wakefit"
+            )).scalar_one()
+            prod_brand_id = prod_brand.id
+            prod_tone_before = prod_brand.tone
+
+        # Evaluator opens Demo Dashboard without any admin credentials
+        r = client.post("/api/ops/demo-login")
+        assert r.status_code == 200 and r.json()["demo_mode"] is True
+
+        sess = client.get("/api/ops/session").json()
+        assert sess["authenticated"] is True and sess["demo_mode"] is True
+
+        ov = client.get("/api/ops/overview").json()
+        assert ov["demo_mode"] is True and ov["total_ndrs"] >= 10
+
+        # Search & filter synthetic shipments (never includes production AWB)
+        all_sh = client.get("/api/ops/shipments").json()
+        assert all_sh["total"] >= 10
+        assert all("DLVPROD999" != item["awb"] for item in all_sh["items"])
+        flt = client.get("/api/ops/shipments?query=AWBDEMO0001&language=en&brand=Wakefit").json()
+        assert flt["total"] == 1
+        demo_conv_id = flt["items"][0]["conversation_id"]
+
+        # Timeline, takeover, manual messaging, release, analytics, brand config work on demo tenant
+        detail = client.get(f"/api/ops/conversations/{demo_conv_id}").json()
+        assert len(detail["timeline"]) >= 2
+        assert client.post(f"/api/ops/conversations/{demo_conv_id}/takeover").status_code == 200
+        assert client.post(f"/api/ops/conversations/{demo_conv_id}/manual",
+                           json={"text": "Demo operator reply"}).status_code == 200
+        assert client.post(f"/api/ops/conversations/{demo_conv_id}/release").status_code == 200
+        assert client.get("/api/ops/analytics").status_code == 200
+
+        demo_brands = client.get("/api/ops/brands").json()
+        assert demo_brands["demo_mode"] is True and len(demo_brands["items"]) == 10
+        demo_brand_id = demo_brands["items"][0]["id"]
+        upd = client.put(f"/api/ops/brands/{demo_brand_id}", json={"tone": "formal"})
+        assert upd.status_code == 200 and upd.json()["brand"]["tone"] == "formal"
+
+        # Strict isolation: demo session CANNOT access production conversation or edit production brands
+        assert client.get(f"/api/ops/conversations/{prod_conv_id}").status_code == 403
+        assert client.post(f"/api/ops/conversations/{prod_conv_id}/takeover").status_code == 403
+        assert client.post(f"/api/ops/conversations/{prod_conv_id}/release").status_code == 403
+        assert client.post(f"/api/ops/conversations/{prod_conv_id}/manual",
+                           json={"text": "blocked"}).status_code == 403
+        assert client.put(f"/api/ops/brands/{prod_brand_id}", json={"tone": "formal"}).status_code == 404
+
+        with session_scope() as db:
+            assert db.get(models.Brand, prod_brand_id).tone == prod_tone_before
+
+
 
 

@@ -18,7 +18,7 @@ from ..conversation import orchestrator
 from ..db import get_db
 from ..ops import analytics
 from ..safety import masking
-from ..services import get_or_create_default_tenant
+from ..services import get_or_create_default_tenant, get_or_create_eval_demo_tenant
 
 router = APIRouter(prefix="/api/ops", tags=["ops"])
 
@@ -26,30 +26,36 @@ SESSION_TTL = 60 * 60 * 12
 _revoked_sessions: set[str] = set()
 
 
-def _sign_session(username: str) -> str:
+def _sign_session(role: str) -> str:
     exp = int(time.time()) + SESSION_TTL
     nonce = secrets.token_urlsafe(16)
-    payload = f"{username}.{exp}.{nonce}"
+    payload = f"{role}.{exp}.{nonce}"
     sig = hmac.new(settings.app_secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
     return f"{payload}.{sig}"
 
 
-def _verify_session(token: str | None) -> bool:
+def _verify_session_role(token: str | None) -> str | None:
     if not token or token in _revoked_sessions:
-        return False
+        return None
     parts = token.split(".")
     if len(parts) != 4:
-        return False
-    username, exp_s, nonce, sig = parts
+        return None
+    role, exp_s, nonce, sig = parts
+    if role not in ("admin", "demo"):
+        return None
     try:
         exp = int(exp_s)
     except ValueError:
-        return False
+        return None
     if exp < time.time():
-        return False
-    payload = f"{username}.{exp_s}.{nonce}"
+        return None
+    payload = f"{role}.{exp_s}.{nonce}"
     expected = hmac.new(settings.app_secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(sig, expected)
+    return role if hmac.compare_digest(sig, expected) else None
+
+
+def _verify_session(token: str | None) -> bool:
+    return _verify_session_role(token) is not None
 
 
 def _client_hash(db: Session, conv: models.Conversation) -> str:
@@ -57,9 +63,17 @@ def _client_hash(db: Session, conv: models.Conversation) -> str:
     return masking.mask_phone(shipment.customer_phone) if shipment else ""
 
 
-def require_auth(request_session: str | None) -> None:
-    if not _verify_session(request_session):
+def require_auth(request_session: str | None) -> str:
+    role = _verify_session_role(request_session)
+    if not role:
         raise HTTPException(status_code=401, detail="not authenticated")
+    return role
+
+
+def _ops_tenant(db: Session, role: str) -> models.Tenant:
+    if role == "demo":
+        return get_or_create_eval_demo_tenant(db)
+    return get_or_create_default_tenant(db)
 
 
 class LoginRequest(BaseModel):
@@ -73,10 +87,19 @@ def login(body: LoginRequest, response: Response):
     ok_pass = hmac.compare_digest(body.password, settings.admin_password)
     if not (ok_user and ok_pass):
         raise HTTPException(status_code=401, detail="invalid credentials")
-    token = _sign_session(body.username)
+    token = _sign_session("admin")
     response.set_cookie("ops_session", token, httponly=True, samesite="lax",
                         max_age=SESSION_TTL)
-    return {"ok": True}
+    return {"ok": True, "role": "admin", "demo_mode": False}
+
+
+@router.post("/demo-login")
+def demo_login(response: Response):
+    """Restricted evaluator demo session on isolated synthetic sandbox data."""
+    token = _sign_session("demo")
+    response.set_cookie("ops_session", token, httponly=True, samesite="lax",
+                        max_age=SESSION_TTL)
+    return {"ok": True, "role": "demo", "demo_mode": True}
 
 
 @router.post("/logout")
@@ -87,20 +110,26 @@ def logout(response: Response, ops_session: str | None = Cookie(default=None)):
     return {"ok": True}
 
 
-def auth_guard(ops_session: str | None = Cookie(default=None)) -> None:
-    require_auth(ops_session)
+def auth_guard(ops_session: str | None = Cookie(default=None)) -> str:
+    return require_auth(ops_session)
 
 
 @router.get("/session")
 def session_status(ops_session: str | None = Cookie(default=None)):
-    return {"authenticated": _verify_session(ops_session)}
+    role = _verify_session_role(ops_session)
+    return {
+        "authenticated": role is not None,
+        "role": role,
+        "demo_mode": role == "demo",
+    }
 
 
 @router.get("/overview")
 def overview(ops_session: str | None = Cookie(default=None), db: Session = Depends(get_db)):
-    auth_guard(ops_session)
-    tenant = get_or_create_default_tenant(db)
+    role = auth_guard(ops_session)
+    tenant = _ops_tenant(db, role)
     data = analytics.overview(db, tenant.id)
+    data["demo_mode"] = role == "demo"
     data["definitions"] = {
         "total_ndrs": "distinct shipments with ingested NDR events (this tenant)",
         "total_conversations": "conversation threads opened in this tenant",
@@ -133,8 +162,8 @@ def list_shipments(ops_session: str | None = Cookie(default=None),
                    page: int = 1,
                    per_page: int = 20,
                    db: Session = Depends(get_db)):
-    auth_guard(ops_session)
-    tenant = get_or_create_default_tenant(db)
+    role = auth_guard(ops_session)
+    tenant = _ops_tenant(db, role)
     q = select(models.Conversation).where(
         models.Conversation.tenant_id == tenant.id)
     cq = [models.Conversation.tenant_id == tenant.id]
@@ -189,11 +218,11 @@ def list_shipments(ops_session: str | None = Cookie(default=None),
 @router.get("/conversations/{conv_id}")
 def conversation_detail(conv_id: str, ops_session: str | None = Cookie(default=None),
                         db: Session = Depends(get_db)):
-    auth_guard(ops_session)
+    role = auth_guard(ops_session)
     conv = db.get(models.Conversation, conv_id)
     if conv is None:
         raise HTTPException(404, "conversation not found")
-    tenant = get_or_create_default_tenant(db)
+    tenant = _ops_tenant(db, role)
     if conv.tenant_id != tenant.id:
         raise HTTPException(403, "tenant isolation")   # tenant isolation
     shp = db.get(models.Shipment, conv.shipment_id)
@@ -262,7 +291,11 @@ class ManualMessage(BaseModel):
 @router.post("/conversations/{conv_id}/takeover")
 def takeover(conv_id: str, ops_session: str | None = Cookie(default=None),
              db: Session = Depends(get_db)):
-    auth_guard(ops_session)
+    role = auth_guard(ops_session)
+    tenant = _ops_tenant(db, role)
+    conv = db.get(models.Conversation, conv_id)
+    if conv is None or conv.tenant_id != tenant.id:
+        raise HTTPException(403 if conv else 404, "tenant isolation" if conv else "not found")
     if not orchestrator.human_takeover(db, conv_id):
         raise HTTPException(400, "cannot take over")
     return {"ok": True}
@@ -271,7 +304,11 @@ def takeover(conv_id: str, ops_session: str | None = Cookie(default=None),
 @router.post("/conversations/{conv_id}/release")
 def release(conv_id: str, ops_session: str | None = Cookie(default=None),
             db: Session = Depends(get_db)):
-    auth_guard(ops_session)
+    role = auth_guard(ops_session)
+    tenant = _ops_tenant(db, role)
+    conv = db.get(models.Conversation, conv_id)
+    if conv is None or conv.tenant_id != tenant.id:
+        raise HTTPException(403 if conv else 404, "tenant isolation" if conv else "not found")
     if not orchestrator.release_to_agent(db, conv_id):
         raise HTTPException(400, "cannot release")
     return {"ok": True}
@@ -280,8 +317,11 @@ def release(conv_id: str, ops_session: str | None = Cookie(default=None),
 @router.post("/conversations/{conv_id}/manual")
 def manual(conv_id: str, body: ManualMessage, ops_session: str | None = Cookie(default=None),
            db: Session = Depends(get_db)):
-    auth_guard(ops_session)
-    tenant = get_or_create_default_tenant(db)
+    role = auth_guard(ops_session)
+    tenant = _ops_tenant(db, role)
+    conv = db.get(models.Conversation, conv_id)
+    if conv is None or conv.tenant_id != tenant.id:
+        raise HTTPException(403 if conv else 404, "tenant isolation" if conv else "not found")
     ok = orchestrator.send_manual_message(db, tenant, conv_id, body.text)
     if not ok:
         raise HTTPException(400, "cannot send (opted out or unknown)")
@@ -291,8 +331,8 @@ def manual(conv_id: str, body: ManualMessage, ops_session: str | None = Cookie(d
 @router.get("/analytics")
 def analytics_view(ops_session: str | None = Cookie(default=None),
                    db: Session = Depends(get_db)):
-    auth_guard(ops_session)
-    tenant = get_or_create_default_tenant(db)
+    role = auth_guard(ops_session)
+    tenant = _ops_tenant(db, role)
     return analytics.analytics(db, tenant.id)
 
 
@@ -306,12 +346,13 @@ class BrandUpdate(BaseModel):
 
 @router.get("/brands")
 def list_brands(ops_session: str | None = Cookie(default=None), db: Session = Depends(get_db)):
-    auth_guard(ops_session)
-    tenant = get_or_create_default_tenant(db)
+    role = auth_guard(ops_session)
+    tenant = _ops_tenant(db, role)
     rows = db.execute(select(models.Brand).where(
         models.Brand.tenant_id == tenant.id).order_by(models.Brand.name)
         ).scalars().all()
-    return {"items": [{"id": b.id, "name": b.name, "tone": b.tone,
+    return {"demo_mode": role == "demo",
+            "items": [{"id": b.id, "name": b.name, "tone": b.tone,
                        "languages": b.languages,
                        "allowed_actions": b.allowed_actions,
                        "reminder_after_min": b.reminder_after_min,
@@ -322,8 +363,8 @@ def list_brands(ops_session: str | None = Cookie(default=None), db: Session = De
 @router.put("/brands/{brand_id}")
 def update_brand(brand_id: int, body: BrandUpdate,
                  ops_session: str | None = Cookie(default=None), db: Session = Depends(get_db)):
-    auth_guard(ops_session)
-    tenant = get_or_create_default_tenant(db)
+    role = auth_guard(ops_session)
+    tenant = _ops_tenant(db, role)
     brand = db.get(models.Brand, brand_id)
     if brand is None or brand.tenant_id != tenant.id:
         raise HTTPException(404, "brand not found")
@@ -333,9 +374,11 @@ def update_brand(brand_id: int, body: BrandUpdate,
         if val is not None:
             setattr(brand, field, val)
     db.commit()
-    return {"ok": True, "brand": {"id": brand.id, "name": brand.name,
-                                  "tone": brand.tone,
-                                  "languages": brand.languages,
-                                  "allowed_actions": brand.allowed_actions,
-                                  "reminder_after_min": brand.reminder_after_min,
-                                  "escalate_after_min": brand.escalate_after_min}}
+    return {"ok": True,
+            "demo_mode": role == "demo",
+            "brand": {"id": brand.id, "name": brand.name,
+                      "tone": brand.tone,
+                      "languages": brand.languages,
+                      "allowed_actions": brand.allowed_actions,
+                      "reminder_after_min": brand.reminder_after_min,
+                      "escalate_after_min": brand.escalate_after_min}}

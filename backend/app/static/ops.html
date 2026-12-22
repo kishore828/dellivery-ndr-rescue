@@ -76,11 +76,14 @@
   <div class="card">
     <div class="tag brand" style="margin-bottom:8px;">Dellivery NDR Desk</div>
     <h2 style="margin:0 0 6px;">Operations Console</h2>
-    <p class="muted" style="margin-top:0;">Sign in with your configured administrator credentials.</p>
+    <p class="muted" style="margin-top:0;">Sign in with administrator credentials, or explore the isolated evaluator sandbox.</p>
     <div style="display:grid;gap:9px;">
       <input id="luser" placeholder="Username" value="admin" aria-label="Username">
       <input id="lpass" type="password" placeholder="Password" aria-label="Password">
       <button class="btn" id="btnLogin">Sign in</button>
+      <div style="border-top:1px solid var(--line);margin:4px 0;"></div>
+      <button class="btn secondary" id="btnDemoLogin" type="button">Explore Demo Dashboard</button>
+      <div class="muted" style="font-size:0.75rem;">Uses isolated synthetic sandbox data — production credentials and settings remain protected.</div>
       <div class="error-banner" id="loginErr"></div>
     </div>
   </div>
@@ -172,6 +175,19 @@
       btn.disabled = false; btn.textContent = "Sign in";
     }
   });
+  $("#btnDemoLogin").addEventListener("click", async () => {
+    const btn = $("#btnDemoLogin");
+    btn.disabled = true; btn.textContent = "Opening demo…";
+    $("#loginErr").style.display = "none";
+    try {
+      await api("/api/ops/demo-login", { method: "POST" });
+      showApp();
+    } catch (e) {
+      const el = $("#loginErr"); el.textContent = e.message; el.style.display = "block";
+    } finally {
+      btn.disabled = false; btn.textContent = "Explore Demo Dashboard";
+    }
+  });
   $("#lpass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btnLogin").click(); });
   $("#logout").addEventListener("click", async (e) => {
     e.preventDefault();
@@ -198,7 +214,8 @@
       <div class="page-hdr">
         <h1>Operations Overview</h1>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <span class="live-pill"><i class="live-dot"></i> Live DB · AI: ${esc(aiLabel)}</span>
+          ${d.demo_mode ? '<span class="live-pill" style="background:#fff7ed;border-color:#fdba74;color:#9a3412;">Sandbox Demo Mode (isolated)</span>' : ''}
+          <span class="live-pill"><i class="live-dot"></i> ${d.demo_mode ? 'Synthetic Sandbox' : 'Live DB'} · AI: ${esc(aiLabel)}</span>
           <button class="btn small secondary" id="btnRefreshOv">Refresh</button>
         </div>
       </div>
@@ -556,7 +573,10 @@
     main.innerHTML = `
       <div class="page-hdr">
         <h1>Brand configuration</h1>
-        <span class="live-pill">${d.items.length} pilot brands</span>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          ${d.demo_mode ? '<span class="live-pill" style="background:#fff7ed;border-color:#fdba74;color:#9a3412;">Demo sandbox only — production settings unchanged</span>' : ''}
+          <span class="live-pill">${d.items.length} pilot brands</span>
+        </div>
       </div>
       <div class="card table-wrap"><table class="data">
         <thead><tr><th>Brand</th><th>Tone</th><th>Languages</th><th>Allowed actions</th>
