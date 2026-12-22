@@ -90,14 +90,21 @@ def backup_database(source_url: str, backup_dir: str) -> dict:
         json.dump({"counts": counts, "tables": dump_data}, f, default=_json_default)
 
     pg_dump_path = None
+    pg_dump_note = None
     if shutil.which("pg_dump") and norm.startswith("postgresql+psycopg://"):
         raw_pg = norm.replace("postgresql+psycopg://", "postgresql://", 1)
         pg_dump_path = os.path.join(backup_dir, "backup.dump")
-        subprocess.run(
+        proc = subprocess.run(
             ["pg_dump", "--format=custom", "--no-owner", "--file", pg_dump_path, raw_pg],
-            check=True,
+            capture_output=True, text=True,
         )
-    return {"snapshot": snap_path, "pg_dump": pg_dump_path, "counts": counts}
+        if proc.returncode != 0:
+            # e.g., local pg_dump 15 against Neon PostgreSQL 18.7; snapshot.json remains complete
+            if os.path.exists(pg_dump_path):
+                os.remove(pg_dump_path)
+            pg_dump_path = None
+            pg_dump_note = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else "pg_dump failed"
+    return {"snapshot": snap_path, "pg_dump": pg_dump_path, "pg_dump_note": pg_dump_note, "counts": counts}
 
 
 def run_alembic_upgrade(target_url: str) -> None:
