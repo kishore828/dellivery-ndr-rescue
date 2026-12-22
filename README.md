@@ -49,18 +49,21 @@ curl -X POST https://dellivery-ndr-rescue-1fk7.onrender.com/api/eval/conversatio
 
 ## Submission Requirement Checklist (M1–M6, G1–G2 & Bonus)
 
-| Requirement | Scope | Status | Implementation Evidence |
+| Requirement | Official Item | Status | Implementation Evidence |
 | --- | --- | --- | --- |
-| **M1 — Discovery & Scoping** | 2-page discovery doc, problem/users/metrics/assumptions/rollout | **Complete** | [docs/discovery.md](docs/discovery.md) (verified 2-page PDF render), [docs/metrics.md](docs/metrics.md) |
-| **M2 — TMS Integration** | Webhook + paginated poll dedup, 30/min shared limiter, 429/5xx backoff, idempotent writes & read reconciliation | **Complete** | `app/tms/client.py`, `app/tms/ratelimit.py`, `app/tms/actions.py`, `app/ingest/poller.py` |
-| **M3 — Multilingual Agent & Safety** | En/Hi/Hinglish/Ta agent, hybrid LLM+rules, IST + Sunday + slot rules, pincode check, STOP precedence, PII boundary | **Complete** | `app/conversation/{nlu,llm,rules,orchestrator,replies}.py`, `app/safety/masking.py` |
-| **M4 — Ops Console & Chat** | 5-page ops console (Overview, Inbox, Conversation Takeover/Manual/Release, Analytics, Brands), isolated demo access, mobile `/chat` | **Complete** | `app/api/routes_{ops,chat}.py`, `app/static/{index,chat,ops}.html` |
-| **M5 — Public Deployment & Judge API** | Persistent HTTPS Render + Supabase Postgres 17.12, exact judge contract, isolated tenants, `cron-job.org` keep-alive | **Complete** | `render.yaml`, `Dockerfile`, `app/api/routes_eval.py`, [DEPLOYMENT.md](DEPLOYMENT.md) |
-| **M6 — Docs & Submission Hygiene** | Root `ARCHITECTURE.md`, updated `README.md`, walkthrough prep, gitleaks audit, git history & reproducible ZIP/bundle | **Complete** | [ARCHITECTURE.md](ARCHITECTURE.md), [docs/walkthrough.md](docs/walkthrough.md), `.env.example` |
-| **G1 — Benchmark & Hidden Evals** | 300 original + 160 hidden-dev + 60 untuned holdout evals + external HTTP judge script | **Complete** | [scripts/eval_harness.py](scripts/eval_harness.py), [docs/eval-report.md](docs/eval-report.md), [scripts/verify_judge_http.py](scripts/verify_judge_http.py) |
-| **G2 — Architecture & Walkthrough Prep** | Module-by-module guide, DB schema, bug postmortems, incident role-play & Q&A | **Complete** | [docs/walkthrough.md](docs/walkthrough.md), [docs/interview-prep.md](docs/interview-prep.md) |
-| **Bonus — Pincode / Native Hi+Ta / Brands / Unit Economics** | Live `GET /v1/pincodes/{pin}`, native Hindi & Tamil replies, per-brand DB config, real cost-per-rescued SQL math | **Implemented** | `app/conversation/{rules,replies}.py`, `app/ops/analytics.py`, `app/api/routes_ops.py` |
-| **Bonus — Outbound Voice Calling** | Automated voice calls via telephony provider | **Not implemented** | Omitted — no authorized sandbox telephony number or paid voice credentials provided |
+| **M1** | **Discovery note** | **Complete** | [docs/discovery.md](docs/discovery.md) (verified 2-page PDF render), [docs/metrics.md](docs/metrics.md) |
+| **M2** | **TMS integration** | **Complete** | Paginated poller + webhook dedup (`app/ingest/poller.py`), 30 req/min cross-worker `flock` limiter (`app/tms/ratelimit.py`), retries/backoff (`app/tms/client.py`) |
+| **M3** | **Conversation agent** | **Complete** | En/Hi/Hinglish/Ta agent, hybrid deterministic NLU + Groq Pydantic refinement (`app/conversation/{nlu,llm,rules,orchestrator,replies}.py`) |
+| **M4** | **Write-back and timeline** | **Complete** | Deterministic SHA-256 `Idempotency-Key` writes, read-back reconciliation (`app/tms/actions.py`), synchronous judge write-back (`app/api/routes_eval.py`), full audit timeline (`timeline_events`) |
+| **M5** | **Operations console** | **Complete** | 5-page console (Overview, Inbox search/filters, Timeline & Takeover/Manual/Release, Analytics, Brands) + passwordless **`Explore Demo Dashboard`** on isolated sandbox data (`app/api/routes_ops.py`, `app/static/ops.html`) |
+| **M6** | **Safety** | **Complete** | STOP/opt-out guard ahead of `HUMAN_TAKEOVER`, `mask_for_ai_with_check()` PII privacy boundary (`app/safety/masking.py`), no unauthorized refund/discount/OTP promises, encrypted keys |
+| **G1** | **Evaluation harness and INR cost per rescued shipment** | **Complete** | [scripts/eval_harness.py](scripts/eval_harness.py) (300 original + 160 hidden dev + 60 untuned holdout), [docs/eval-report.md](docs/eval-report.md), live `cost_per_rescued` SQL metric (`app/ops/analytics.py`) |
+| **G2** | **Per-brand configuration** | **Complete** | Per-brand DB table (`brands`) & UI/API (`GET/PUT /api/ops/brands/{id}`) controlling `tone`, `languages`, `allowed_actions`, `reminder_after_min`, `escalate_after_min` |
+
+### Bonus Features
+- **Outbound voice calling:** **Not implemented** — omitted because no authorized sandbox telephony number or paid voice provider credentials are configured.
+- **Pincode serviceability:** **Implemented** — 6-digit validation plus live TMS `GET /v1/pincodes/{pin}` check with `300s` TTL cache (`app/conversation/rules.py`).
+- **Native Hindi and Tamil responses:** **Implemented** — native Devanagari Hindi and Tamil script (+ Tanglish) templates and language switching (`app/conversation/replies.py`, `app/conversation/nlu.py`).
 
 ---
 
