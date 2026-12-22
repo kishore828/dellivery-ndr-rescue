@@ -38,7 +38,33 @@ flowchart LR
 
 ---
 
-## 2. Database ER Diagram
+## 2. Module Index
+
+| Module | Responsibility |
+| --- | --- |
+| `backend/app/main.py` | FastAPI factory, health/readiness/favicon endpoints, static SPA serving, startup schema guard |
+| `backend/app/config.py` | `Settings` + shared `normalize_database_url()` (`postgresql+psycopg://`), production secret enforcement |
+| `backend/app/db.py` | SQLAlchemy engine lifecycle, SQLite WAL pragmas, PostgreSQL `pool_pre_ping`, sessions & `ping()` |
+| `backend/app/models.py` | 13 relational tables and uniqueness/index constraints across tenants, actions, jobs, and telemetry |
+| `backend/app/services.py` | Fernet TMS key encryption, thread-safe client cache, pilot/judge/isolated-demo tenant provisioning |
+| `backend/app/ingest/poller.py` | Webhook handler + paginated TMS poller with `(tenant_id, ndr_id)` idempotent deduplication |
+| `backend/app/tms/client.py` | Per-thread `httpx.Client` TMS wrapper with hashed `kid` logs, 429 `Retry-After`, backoff+jitter retries |
+| `backend/app/tms/ratelimit.py` | Shared `30 req/min/key` sliding-window limiter using `fcntl.flock` across workers |
+| `backend/app/tms/actions.py` | SHA-256 `Idempotency-Key` claim ledger, read-back `_reconcile()`, and crash/restart recovery |
+| `backend/app/conversation/states.py` | 11 conversation states and `can_transition()` transition guard (`OPTED_OUT` always permitted) |
+| `backend/app/conversation/nlu.py` | Multilingual NLU (`en`, `hi`, `hinglish`, `ta` + Tanglish), negation handling, generalized STOP detection |
+| `backend/app/conversation/llm.py` | Pluggable Groq / Gemini / OpenAI-compatible refinement returning Pydantic-validated `LlmSuggestion` |
+| `backend/app/conversation/rules.py` | IST `today..+3d` date resolution, Sunday ban, passed-slot cutoffs, 6-digit + live serviceability check |
+| `backend/app/conversation/replies.py` | Deterministic multilingual templates (zero unauthorized promises; TMS-issued payment links only) |
+| `backend/app/conversation/orchestrator.py` | State machine, pre-takeover STOP precedence, PII-gated LLM fallback, reminders, takeover & release |
+| `backend/app/safety/masking.py` | PII boundary (`mask_for_ai_with_check`), typed placeholders, log/secret redaction, SHA-256 `hash_phone` |
+| `backend/app/ops/analytics.py` | Real SQL KPIs & trend analytics with `distinct(shipment_id)` denominators |
+| `backend/app/api/routes_*.py` | Customer chat (`/api/chat`), Operations console (`/api/ops`), Judge APIs (`/api/eval`), Webhook |
+| `backend/app/scheduler.py` | Asyncio polling (`45s`) & due reminder / action reconciliation loops (`20s`) |
+
+---
+
+## 3. Database ER Diagram
 
 ```mermaid
 erDiagram
@@ -176,7 +202,7 @@ erDiagram
 
 ---
 
-## 3. Database Tables & Relationships
+## 4. Database Tables & Relationships
 
 Defined in `backend/app/models.py` and migrated via Alembic (`0001_initial.py`, `0002_add_ai_latency_and_landmark.py`):
 
@@ -198,7 +224,7 @@ Defined in `backend/app/models.py` and migrated via Alembic (`0001_initial.py`, 
 
 ---
 
-## 4. Conversation State Machine
+## 5. Conversation State Machine
 
 Defined in `backend/app/conversation/states.py` and enforced by `can_transition(src, dst)` inside per-conversation thread locks (`conv_lock`):
 
@@ -234,7 +260,7 @@ stateDiagram-v2
 
 ---
 
-## 5. Complete Request Lifecycle
+## 6. Complete Request Lifecycle
 
 ### A. Judge Evaluation Flow (Synchronous)
 1. **Start (`POST /api/eval/conversations`):**
@@ -255,7 +281,7 @@ stateDiagram-v2
 
 ---
 
-## 6. AI vs. Deterministic Rules
+## 7. AI vs. Deterministic Rules
 
 | Concern | Owner | Module |
 | --- | --- | --- |
@@ -269,7 +295,7 @@ stateDiagram-v2
 
 ---
 
-## 7. TMS Integration Architecture
+## 8. TMS Integration Architecture
 
 Implemented in `backend/app/tms/client.py`:
 - **Per-key thread-safe clients (`TmsClient`):** `services.client_for_key(api_key)` caches one `TmsClient` per key, maintaining a per-thread `httpx.Client` (`timeout=20.0s`, `max_retries=5`) and logging only 12-char hashed `key_id(api_key)` prefixes (`kid`).
@@ -286,7 +312,7 @@ Implemented in `backend/app/tms/client.py`:
 
 ---
 
-## 8. Idempotency & Lost-Response Recovery
+## 9. Idempotency & Lost-Response Recovery
 
 Implemented in `backend/app/tms/actions.py`:
 1. **Deterministic Idempotency Key:** `idempotency_key_for(tenant_id, awb, action_type, payload)` computes `sha256(f"{tenant_id}|{awb}|{action_type}|{canonical_json_payload}")` — never a random UUID.
@@ -301,7 +327,7 @@ Implemented in `backend/app/tms/actions.py`:
 
 ---
 
-## 9. Rate Limiting & Retry Logic
+## 10. Rate Limiting & Retry Logic
 
 - **Shared Cross-Worker Limiter (`app/tms/ratelimit.py`):** `RateLimiterRegistry(max_per_minute=30)` enforces the 30 req/min/key TMS ceiling across **both threads and multiple worker processes** via an `fcntl.flock(LOCK_EX)`-guarded sliding-window JSON state file (with in-process `threading.Lock` fallback on non-POSIX systems).
 - **Retry Strategy (`app/tms/client.py`):**
@@ -312,7 +338,7 @@ Implemented in `backend/app/tms/actions.py`:
 
 ---
 
-## 10. Privacy Protection (`app/safety/masking.py`)
+## 11. Privacy Protection (`app/safety/masking.py`)
 
 - **Strict Pre-AI Privacy Boundary (`mask_for_ai_with_check`):** Before any external LLM request (`OpenAiCompatProvider` / `ZaiCliProvider`):
   1. `mask_text_for_ai()` replaces known customer tokens, name introductions (`my name is ...`), phone numbers, emails, payment/UPI/card hints, flat/house numbers (`[FLAT]`), street/locality phrases (`_NUMBERED_STREET_RE`, `_STREET_SUFFIXES`, `_DELIVER_TO_LOC_RE` -> `[ADDRESS]`), landmarks (`[LANDMARK]`), cities (`_CITY_AFTER_ADDR_RE` -> `[CITY]`), 6-digit pincodes (`[PINCODE]`), URLs, and AWB/order IDs (`[ID]`).
@@ -322,7 +348,7 @@ Implemented in `backend/app/tms/actions.py`:
 
 ---
 
-## 11. Human Takeover & Opt-Out Precedence
+## 12. Human Takeover & Opt-Out Precedence
 
 - **STOP Guard Order (`orchestrator.py`):** In `_handle_locked()`, deterministic STOP / semantic opt-out detection (`_STOP_SEMANTIC_RE` across `en`/`hi`/`hinglish`/`ta` with false-positive guards like `"bus stop"` and `"don't stop sending my order"`) executes **before** checking `conv.opted_out` or `conv.state == HUMAN_TAKEOVER` or terminal states (`RESOLVED`, `ESCALATED`).
 - **Opt-Out Persistence Before External Sync (`_do_opt_out`):** Immediately sets `conv.opted_out=True`, `shipment.opted_out=True`, `conv.state=OPTED_OUT`, clears `human_takeover`, upserts `models.OptOut`, cancels all pending `ReminderJob`s, commits locally, and then invokes `POST /v1/shipments/{awb}/opt-out` (even if the TMS call fails, local opt-out suppression holds across AI replies, reminders, manual ops sends, and newly arrived NDRs for that customer within the tenant).
@@ -330,7 +356,7 @@ Implemented in `backend/app/tms/actions.py`:
 
 ---
 
-## 12. Background Scheduler (`backend/app/scheduler.py`)
+## 13. Background Scheduler (`backend/app/scheduler.py`)
 
 Runs inside the FastAPI process via `@app.on_event("startup")` (`start_background_tasks`):
 - **`_startup_init` / `_bootstrap_once`:** Bootstraps the default pilot tenant (self-provisioning a TMS sandbox tenant when `TMS_API_KEY` is unset), seeds 10 brand configs, and registers `/api/webhooks/tms` when `PUBLIC_BASE_URL` is configured.
@@ -339,7 +365,7 @@ Runs inside the FastAPI process via `@app.on_event("startup")` (`start_backgroun
 
 ---
 
-## 13. PostgreSQL & Supabase Deployment Architecture
+## 14. PostgreSQL & Supabase Deployment Architecture
 
 - **Driver Normalization (`config.py`, `db.py`, `alembic/env.py`):** `normalize_database_url()` rewrites `postgres://`, `postgresql://`, and `postgresql+psycopg2://` to `postgresql+psycopg://` while preserving credentials, `%40`-encoded special characters, SSL, and query parameters (`?sslmode=require`).
 - **Live Cloud Topology:**
@@ -350,7 +376,7 @@ Runs inside the FastAPI process via `@app.on_event("startup")` (`start_backgroun
 
 ---
 
-## 14. Architecture Trade-Offs
+## 15. Architecture Trade-Offs
 
 | Decision | Chosen Approach | Trade-Off vs. Alternative |
 | --- | --- | --- |
@@ -361,7 +387,7 @@ Runs inside the FastAPI process via `@app.on_event("startup")` (`start_backgroun
 
 ---
 
-## 15. Known Limitations
+## 16. Known Limitations
 
 1. **Sandbox final delivery observability:** The TMS sandbox confirms scheduled outcomes (`REATTEMPT_SCHEDULED`, `ADDRESS_UPDATED`, `PREPAID_PENDING`, `RTO_CONFIRMED`, `OPTED_OUT`) but does not emit final door-step delivery completion events; Ops dashboards explicitly note `"Scheduled != delivered"`.
 2. **Sandbox pincode whitelist:** Public TMS `GET /v1/pincodes/{pin}` rejects valid Indian pincodes outside the sandbox’s seeded serviceable set (`5/160` hidden-dev and `3/60` holdout live-mode address cases), verified and classified separately as `tms_unserviceable_pincode`.

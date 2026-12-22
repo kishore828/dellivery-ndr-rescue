@@ -1,25 +1,28 @@
 # AI usage log
 
-What AI tools were used while building this project, what was verified, and
-what a reviewer should check themselves.
+Transparent summary of where AI tooling assisted during development, what was
+changed and verified deterministically, and empirical test/evaluation checks.
 
 ## Where AI assisted
 
 1. **Scaffold generation.** Initial boilerplate for FastAPI routes, SQLAlchemy
-   models and the Alembic environment was drafted with AI assistance, then
-   hand-adjusted (naming, constraints, indexes).
+   models, and the Alembic environment was drafted with AI assistance, then
+   refined for production database normalization, uniqueness constraints, and
+   tenant isolation.
 2. **Regex drafting for multilingual NLU.** Candidate keyword/regex lists for
-   Hindi/Hinglish/Tamil phrases were suggested by AI and then **verified against
-   the actual 300-conversation dataset** — several suggestions failed (Tamil
-   `\b` boundary behavior, missing Roman "kal", a missing `re.I` flag) and were
-   corrected by debugging against real samples, not by trusting the draft.
-3. **Test enumeration.** The failure-mode checklist (429, 5xx, lost responses,
-   duplicate NDRs, concurrent confirms) follows the problem statement; AI helped
-   turn it into pytest structure quickly. Every test was then actually run and
-   several *failed* initially (see walkthrough §4) — the failures were fixed in
-   the product code, not by weakening assertions.
-4. **Documentation phrasing.** Docs were drafted with AI assistance from the
-   real artifacts (probe results, eval JSON, commit history).
+   Hindi, Hinglish, and Tamil phrases were drafted with AI assistance and
+   verified against the 300-conversation dataset and the 220-conversation hidden
+   and holdout benchmarks — defects such as Tamil virama `\b` boundary behavior,
+   negated date-correction precedence, and generalization gaps were fixed in
+   code and regression tests.
+3. **Test & benchmark expansion.** Failure-mode integration tests (429 rate
+   limits, 5xx retries, lost-response reconciliation, concurrent confirms,
+   STOP-before-takeover precedence, PII payload interception, restart recovery)
+   and adversarial evaluation cases were authored, executed, and debugged
+   against real code behavior.
+4. **Documentation synthesis.** Architecture diagrams, metrics definitions, and
+   deployment runbooks were generated from repository artifacts (`models.py`,
+   `states.py`, `eval-results.json`, git history).
 
 ## What was verified mechanically
 
@@ -28,22 +31,10 @@ what a reviewer should check themselves.
 - **Evaluation Harness & External Judge HTTP Verification:** Recorded in [eval-results.json](eval-results.json) and rendered into [eval-report.md](eval-report.md) (`300/300` original local/live, `160/160` hidden dev local/Groq, `59/60` untuned holdout, and `5/5` external `verify_judge_http.py` against `https://dellivery-ndr-rescue-1fk7.onrender.com`).
 - **Deployment & Security Audits:** Verified live Render + Supabase PostgreSQL 17.12 (`/healthz`, `/favicon.ico`, Playwright 0-error / 0-overflow desktop & mobile UI, and `gitleaks` credential scan).
 
-## What the candidate must review personally before presenting
+## Honest boundaries
 
-- Read `app/tms/actions.py` end-to-end and be ready to explain the retry /
-  reconcile loop, including why the retry never mints a new key.
-- Read `app/conversation/orchestrator.py` and trace one full English reschedule
-  conversation and one STOP flow, state by state.
-- Run the harness locally (`python scripts/eval_harness.py --mode local
-  --limit 50`) and inspect a few scored cases in `docs/eval-results.json`.
-- Understand the NLU regexes well enough to add one new Hinglish synonym and
-  re-run the smoke test (`scripts/nlu_smoke.py`).
-- Re-run `pytest tests/unit tests/integration -q` after any change.
-
-## Honest limitations of AI-assisted work
-
-- No work was claimed that was not executed and verified in this environment.
-- Numbers quoted in docs come from run artifacts; where something is an
-  assumption (messaging cost, reminder timing, USD/INR), it is labelled as one.
-- The commit history reflects real incremental commits made during
-  implementation in this workspace.
+- Numbers reported in documentation reflect actual recorded runs; where runtime
+  assumptions apply (per-message SMS/WhatsApp rate, default reminder timings,
+  USD/INR conversion), they are documented in [metrics.md](metrics.md).
+- Commit history preserves genuine incremental engineering changes across
+  development and verification.

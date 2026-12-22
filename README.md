@@ -11,7 +11,6 @@ Automated, multilingual Cash-on-Delivery (COD) non-delivery (NDR) rescue agent a
 - **Discovery Brief (2-page spec):** [docs/discovery.md](docs/discovery.md)
 - **AI Usage Log:** [docs/ai-usage.md](docs/ai-usage.md)
 - **Evaluation Report:** [docs/eval-report.md](docs/eval-report.md)
-- **Walkthrough & Interview Prep:** [docs/walkthrough.md](docs/walkthrough.md) · [docs/interview-prep.md](docs/interview-prep.md)
 
 ---
 
