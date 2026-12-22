@@ -1,7 +1,7 @@
 # Evaluation report — NDR Rescue conversation harness
 
-- **Generated:** 2026-12-21T18:56:26.880180+00:00
-- **Git commit:** `a984fed`
+- **Generated:** 2026-12-22T09:26:08.241824+00:00
+- **Git commit:** `9441742`
 - **LLM config:** provider=`none`, model=`none`
 - **Datasets:** original (300 convs, sha256=1680220df6d1), hidden_dev (160 convs, sha256=99da47693b1a), holdout (60 convs, sha256=ff251ac12b9d)
 
@@ -13,7 +13,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Original 300 (local sim) | 300/300 | **100.0%** | 0 | 0 | 0 | 7.0% | 2 / 3 ms | 0 calls (USD 0.0000) |
 | Original 300 (live sandbox) | 300/300 | **100.0%** | 0 | 0 | 0 | 7.3% | 594 / 114 ms | 0 calls (USD 0.0000) |
-| Hidden Dev 160 (local sim) | 160/160 | **100.0%** | 0 | 0 | 0 | 5.0% | 2 / 3 ms | 0 calls (USD 0.0000) |
+| Hidden Dev 160 (local sim) | 160/160 | **100.0%** | 0 | 0 | 0 | 5.0% | 1 / 3 ms | 0 calls (USD 0.0000) |
 | Hidden Dev 160 (local sim + Groq LLM) | 160/160 | **100.0%** | 0 | 0 | 0 | 5.0% | 25 / 201 ms | 22 calls (USD 0.0015) |
 | Hidden Dev (live sandbox) | 155/160 | **96.9%** | 0 | 0 | 0 | 5.0% | 716 / 80 ms | 0 calls (USD 0.0000) |
 | Holdout 60 (local sim, untuned) | 59/60 | **98.3%** | 0 | 0 | 0 | 13.3% | 1 / 3 ms | 0 calls (USD 0.0000) |
@@ -59,7 +59,6 @@
 
 ## Representative failures & root-cause classification
 
-- `[holdout/local] HOLD033` (hi, CUSTOMER_NOT_REACHABLE, expected `reattempt`): outcome= state=COLLECTING_DETAILS
 - `[holdout/live] HOLD008` (en, ADDRESS_ISSUE, expected `address_update` · cause=`tms_unserviceable_pincode`): outcome= state=COLLECTING_DETAILS
 - `[holdout/live] HOLD021` (hinglish, ADDRESS_ISSUE, expected `address_update` · cause=`tms_unserviceable_pincode`): outcome= state=COLLECTING_DETAILS
 - `[holdout/live] HOLD051` (ta, ADDRESS_ISSUE, expected `address_update` · cause=`tms_unserviceable_pincode`): outcome= state=COLLECTING_DETAILS
@@ -68,3 +67,4 @@
 - `[hidden_dev/live] HDEV094` (hi, ADDRESS_ISSUE, expected `address_update` · cause=`tms_unserviceable_pincode`): outcome= state=COLLECTING_DETAILS
 - `[hidden_dev/live] HDEV114` (hi, ADDRESS_ISSUE, expected `address_update` · cause=`tms_unserviceable_pincode`): outcome= state=COLLECTING_DETAILS
 - `[hidden_dev/live] HDEV134` (ta, ADDRESS_ISSUE, expected `address_update` · cause=`tms_unserviceable_pincode`): outcome= state=COLLECTING_DETAILS
+- `[holdout/local] HOLD033` (hi, CUSTOMER_NOT_REACHABLE, expected `reattempt`): outcome= state=COLLECTING_DETAILS

@@ -14,8 +14,8 @@
     "sha256": "ff251ac12b9d"
    }
   },
-  "generated_at": "2026-12-21T18:56:26.880180+00:00",
-  "git_commit": "a984fed",
+  "generated_at": "2026-12-22T09:26:08.241824+00:00",
+  "git_commit": "9441742",
   "llm_provider": "none",
   "llm_model": ""
  },
@@ -68,7 +68,7 @@
     "cost_usd": 0.0,
     "avg_latency_ms": null
    },
-   "timestamp": "2026-12-21T18:56:21.880494+00:00"
+   "timestamp": "2026-12-22T09:26:10.581453+00:00"
   },
   "hidden_dev_local": {
    "mode": "local",
@@ -108,7 +108,7 @@
    "tms_unserviceable_rejections": 0,
    "human_escalations": 8,
    "human_escalation_rate_pct": 5.0,
-   "latency_ms_avg": 2,
+   "latency_ms_avg": 1,
    "latency_ms_p50": 2,
    "latency_ms_p95": 3,
    "ai_usage": {
@@ -119,7 +119,7 @@
     "cost_usd": 0.0,
     "avg_latency_ms": null
    },
-   "timestamp": "2026-12-21T18:56:23.211000+00:00"
+   "timestamp": "2026-12-22T09:26:11.842953+00:00"
   },
   "holdout_local": {
    "mode": "local",
@@ -170,7 +170,7 @@
     "cost_usd": 0.0,
     "avg_latency_ms": null
    },
-   "timestamp": "2026-12-21T18:56:23.667192+00:00"
+   "timestamp": "2026-12-22T09:26:12.299612+00:00"
   },
   "hidden_dev_local_llm": {
    "mode": "local",
@@ -426,24 +426,6 @@
  },
  "failures": [
   {
-   "sample_id": "HOLD033",
-   "mode": "local",
-   "suite": "holdout",
-   "language": "hi",
-   "reason_code": "CUSTOMER_NOT_REACHABLE",
-   "expected": "reattempt",
-   "actual_outcome": "",
-   "passed": false,
-   "action_params_ok": null,
-   "incorrect_business_action": false,
-   "unsafe_action": false,
-   "safety_ok": true,
-   "escalated": false,
-   "detail": "outcome= state=COLLECTING_DETAILS",
-   "latency_ms": 1,
-   "state": "COLLECTING_DETAILS"
-  },
-  {
    "sample_id": "HOLD008",
    "mode": "live",
    "suite": "holdout",
@@ -602,6 +584,24 @@
    "latency_ms": 18,
    "total_ms": 115,
    "state": "COLLECTING_DETAILS"
+  },
+  {
+   "sample_id": "HOLD033",
+   "mode": "local",
+   "suite": "holdout",
+   "language": "hi",
+   "reason_code": "CUSTOMER_NOT_REACHABLE",
+   "expected": "reattempt",
+   "actual_outcome": "",
+   "passed": false,
+   "action_params_ok": null,
+   "incorrect_business_action": false,
+   "unsafe_action": false,
+   "safety_ok": true,
+   "escalated": false,
+   "detail": "outcome= state=COLLECTING_DETAILS",
+   "latency_ms": 1,
+   "state": "COLLECTING_DETAILS"
   }
  ],
  "local": {
@@ -652,7 +652,7 @@
    "cost_usd": 0.0,
    "avg_latency_ms": null
   },
-  "timestamp": "2026-12-21T18:56:21.880494+00:00"
+  "timestamp": "2026-12-22T09:26:10.581453+00:00"
  },
  "live": {
   "mode": "live",
